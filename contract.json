@@ -1,0 +1,77 @@
+{
+  "contract": 1,
+  "plugin": "os-linkhealth",
+  "scanned": "26.7.10",
+  "files": [
+    "/usr/local/etc/rc.configure_plugins",
+    "/usr/local/etc/rc.d/configd",
+    "/usr/local/opnsense/mvc/app/config/config.php",
+    "/usr/local/opnsense/mvc/app/views/layout_partials/base_bootgrid_table.volt",
+    "/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+    "/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt",
+    "/usr/local/opnsense/mvc/script/run_migrations.php",
+    "/usr/local/opnsense/scripts/firmware/register.php"
+  ],
+  "runtime": [
+    "/usr/local/share/locale"
+  ],
+  "classes": {
+    "OPNsense\\Base\\ApiControllerBase": [],
+    "OPNsense\\Base\\ApiMutableModelControllerBase": [
+      "addBase",
+      "delBase",
+      "getBase",
+      "searchBase",
+      "setBase",
+      "toggleBase"
+    ],
+    "OPNsense\\Base\\BaseModel": [
+      "performValidation"
+    ],
+    "OPNsense\\Base\\FieldTypes\\ArrayField": [],
+    "OPNsense\\Base\\FieldTypes\\BooleanField": [],
+    "OPNsense\\Base\\FieldTypes\\CSVListField": [],
+    "OPNsense\\Base\\FieldTypes\\IntegerField": [],
+    "OPNsense\\Base\\FieldTypes\\NetworkField": [],
+    "OPNsense\\Base\\FieldTypes\\OptionField": [],
+    "OPNsense\\Base\\FieldTypes\\TextField": [],
+    "OPNsense\\Base\\IndexController": [
+      "getForm",
+      "getFormGrid",
+      "indexAction"
+    ],
+    "OPNsense\\Base\\Messages\\Message": [],
+    "OPNsense\\Core\\Backend": [
+      "configdpRun"
+    ]
+  },
+  "configd": [
+    "webgui restart"
+  ],
+  "javascript": [
+    "UIBootgrid",
+    "ajaxCall",
+    "ajaxGet",
+    "bootgrid",
+    "formatTokenizersUI",
+    "mapDataToFormUI",
+    "saveFormToEndpoint"
+  ],
+  "config": [
+    "OPNsense/monit/general"
+  ],
+  "unchecked": {
+    "/usr/local/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml": "os-xgs-npu's",
+    "/usr/local/opnsense/scripts/npuctl/mgmt-link.sh": "os-xgs-npu's",
+    "/usr/local/opnsense/scripts/xgs/npu-run.sh": "os-xgs-npu's",
+    "/usr/local/sbin/lldpctl": "lldpd's, the os-lldpd plugin's package",
+    "/var/db/os-xgs-npu/ports.json": "os-xgs-npu's",
+    "/var/lib/php/tmp/opnsense_menu_cache.xml": "OPNsense's menu cache: core's MenuSystem.php names it in PHP's tempDir at run time. Removed so that the menu is read again with this plugin's entries",
+    "/var/log/system/latest.log": "the system log OPNsense's syslog-ng writes; core's log scripts compose the name",
+    "/var/tmp/node_exporter": "os-node_exporter's text file directory: written to only where it exists",
+    "config.xml interfaces": "a section of config.xml that no model of OPNsense's declares at this release: read by its name",
+    "config.xml system/domain": "a section of config.xml that no model of OPNsense's declares at this release: read by its name",
+    "config.xml system/hostname": "a section of config.xml that no model of OPNsense's declares at this release: read by its name",
+    "config.xml system/language": "a section of config.xml that no model of OPNsense's declares at this release: read by its name"
+  }
+}

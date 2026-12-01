@@ -108,11 +108,15 @@ jobs:
           # at boot, pkg/ is run by pkg(8) as root in the middle of an install or a
           # removal, and tools/ is run on the firewall by whoever is building a package.
           # Every one of them is a place where a syntax error is found too late.
+          # Each file's result counts: under bash -e a failing left side of && does not stop the step,
+          # so 'sh -n "$f" && echo' failed only when the last file failed.
+          rc=0
           for f in install/*.sh tools/*.sh pkg/*.sh src/etc/rc.d/* src/etc/rc.syshook.d/**/*; do
             [ -f "$f" ] || continue
             head -n1 "$f" | grep -q '^#!' || continue
-            sh -n "$f" && echo "ok $f"
+            if sh -n "$f"; then echo "ok $f"; else echo "FAILED $f"; rc=1; fi
           done
+          exit $rc
 
   privacy:
     name: nothing private
@@ -154,3 +158,25 @@ jobs:
         run: |
           [ -f tools/check-strings.py ] || { echo "not this plugin"; exit 0; }
           python3 tools/check-strings.py
+
+  # What this plugin relies on in OPNsense - contract.json at the repository's root: the files, the
+  # classes and their methods, the configd actions, the hooks and the config.xml paths it uses - read
+  # against opnsense/core and opnsense/plugins at the release os-xgs-npu's compat.json records, and its
+  # classes loaded by PHP against theirs. os-xgs-npu's plugin-contract workflow, the same for every plugin.
+  contract:
+    uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-contract.yml@main
+
+  # The appliance models this plugin's issue forms offer and the ones its port tables know
+  # (chassis.json and faceplates.json, every model of the table), held to os-xgs-npu's one table of
+  # them, and this repository held to os-xgs-npu's family.json. The port tables name four models and
+  # four assemblies the table does not have yet: they are printed, not failed, until it has; any other
+  # model that is not in the table, or that the port tables leave out, fails. os-xgs-npu's
+  # plugin-family-check workflow.
+  family:
+    uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-family-check.yml@main
+    with:
+      models: |
+        .github/ISSUE_TEMPLATE/*.yml:run
+        src/opnsense/scripts/linkhealth/chassis.json:all
+        src/opnsense/scripts/linkhealth/faceplates.json:all
+      known_gaps: XGS 2180, XGS 2380, XGS 3180, XGS 3380, AMDA0004-0001, AMDA0004-0002, AMDA0004-0003, AMDA0204-0099
