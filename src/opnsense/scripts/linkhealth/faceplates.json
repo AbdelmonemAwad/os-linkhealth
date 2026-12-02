@@ -25,228 +25,6 @@
     "GUI says so, plainly, until someone confirms it with the identify button."
   ],
   "models": {
-    "sophos-xgs-2180": {
-      "display": "Sophos XGS 2180",
-      "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0004-0001R00.txt",
-      "orientation": "front",
-      "rows": [
-        {
-          "bay": "SFP, 1G",
-          "items": [
-            {
-              "label": "F1",
-              "type": "sfp"
-            },
-            {
-              "label": "F2",
-              "type": "sfp"
-            }
-          ]
-        },
-        {
-          "bay": "SFP+, 10G",
-          "items": [
-            {
-              "label": "F3",
-              "type": "sfp+"
-            },
-            {
-              "label": "F4",
-              "type": "sfp+"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 2.5G",
-          "items": [
-            {
-              "label": "Port1",
-              "type": "rj45"
-            },
-            {
-              "label": "Port2",
-              "type": "rj45"
-            },
-            {
-              "label": "Port3",
-              "type": "rj45"
-            },
-            {
-              "label": "Port4",
-              "type": "rj45"
-            },
-            {
-              "label": "Port5",
-              "type": "rj45"
-            },
-            {
-              "label": "Port6",
-              "type": "rj45"
-            },
-            {
-              "label": "Port7",
-              "type": "rj45"
-            },
-            {
-              "label": "Port8",
-              "type": "rj45"
-            }
-          ]
-        }
-      ],
-      "bays": [
-        "A"
-      ]
-    },
-    "sophos-xgs-2380-xgs-3180": {
-      "display": "Sophos XGS 2380 / XGS 3180",
-      "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0004-0002aR00.txt",
-      "orientation": "front",
-      "rows": [
-        {
-          "bay": "SFP, 1G",
-          "items": [
-            {
-              "label": "F1",
-              "type": "sfp"
-            },
-            {
-              "label": "F2",
-              "type": "sfp"
-            }
-          ]
-        },
-        {
-          "bay": "SFP+, 10G",
-          "items": [
-            {
-              "label": "F3",
-              "type": "sfp+"
-            },
-            {
-              "label": "F4",
-              "type": "sfp+"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 2.5G",
-          "items": [
-            {
-              "label": "Port1",
-              "type": "rj45"
-            },
-            {
-              "label": "Port2",
-              "type": "rj45"
-            },
-            {
-              "label": "Port3",
-              "type": "rj45"
-            },
-            {
-              "label": "Port4",
-              "type": "rj45"
-            },
-            {
-              "label": "Port5",
-              "type": "rj45"
-            },
-            {
-              "label": "Port6",
-              "type": "rj45"
-            },
-            {
-              "label": "Port7",
-              "type": "rj45"
-            },
-            {
-              "label": "Port8",
-              "type": "rj45"
-            }
-          ]
-        }
-      ],
-      "bays": [
-        "A"
-      ]
-    },
-    "sophos-xgs-3380-ndr-3300": {
-      "display": "Sophos XGS 3380 / NDR 3300",
-      "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0004-0003aR00.txt",
-      "orientation": "front",
-      "rows": [
-        {
-          "bay": "SFP+, 10G",
-          "items": [
-            {
-              "label": "F1",
-              "type": "sfp+"
-            },
-            {
-              "label": "F2",
-              "type": "sfp+"
-            }
-          ]
-        },
-        {
-          "bay": "SFP28, 25G",
-          "items": [
-            {
-              "label": "F3",
-              "type": "sfp28"
-            },
-            {
-              "label": "F4",
-              "type": "sfp28"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 2.5G",
-          "items": [
-            {
-              "label": "Port1",
-              "type": "rj45"
-            },
-            {
-              "label": "Port2",
-              "type": "rj45"
-            },
-            {
-              "label": "Port3",
-              "type": "rj45"
-            },
-            {
-              "label": "Port4",
-              "type": "rj45"
-            },
-            {
-              "label": "Port5",
-              "type": "rj45"
-            },
-            {
-              "label": "Port6",
-              "type": "rj45"
-            },
-            {
-              "label": "Port7",
-              "type": "rj45"
-            },
-            {
-              "label": "Port8",
-              "type": "rj45"
-            }
-          ]
-        }
-      ],
-      "bays": [
-        "A"
-      ]
-    },
     "sophos-xgs-87w": {
       "display": "Sophos XGS 87w",
       "confirmed": false,
@@ -345,6 +123,116 @@
       "display": "Sophos XGS 107w",
       "confirmed": false,
       "generated": "xgs-bsp/data/AMDA0200-0004R03.txt",
+      "orientation": "front",
+      "rows": [
+        {
+          "bay": "SFP, 1G",
+          "items": [
+            {
+              "label": "F1",
+              "type": "sfp"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 1G",
+          "items": [
+            {
+              "label": "Port1",
+              "type": "rj45"
+            },
+            {
+              "label": "Port2",
+              "type": "rj45"
+            },
+            {
+              "label": "Port3",
+              "type": "rj45"
+            },
+            {
+              "label": "Port4",
+              "type": "rj45"
+            },
+            {
+              "label": "Port5",
+              "type": "rj45"
+            },
+            {
+              "label": "Port6",
+              "type": "rj45"
+            },
+            {
+              "label": "Port7",
+              "type": "rj45"
+            },
+            {
+              "label": "Port8",
+              "type": "rj45"
+            }
+          ]
+        }
+      ],
+      "bays": []
+    },
+    "sophos-xgs-116": {
+      "display": "Sophos XGS 116",
+      "confirmed": false,
+      "generated": "xgs-bsp/data/AMDA0208-0001R00.txt",
+      "orientation": "front",
+      "rows": [
+        {
+          "bay": "SFP, 1G",
+          "items": [
+            {
+              "label": "F1",
+              "type": "sfp"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 1G",
+          "items": [
+            {
+              "label": "Port1",
+              "type": "rj45"
+            },
+            {
+              "label": "Port2",
+              "type": "rj45"
+            },
+            {
+              "label": "Port3",
+              "type": "rj45"
+            },
+            {
+              "label": "Port4",
+              "type": "rj45"
+            },
+            {
+              "label": "Port5",
+              "type": "rj45"
+            },
+            {
+              "label": "Port6",
+              "type": "rj45"
+            },
+            {
+              "label": "Port7",
+              "type": "rj45"
+            },
+            {
+              "label": "Port8",
+              "type": "rj45"
+            }
+          ]
+        }
+      ],
+      "bays": []
+    },
+    "sophos-xgs-116w": {
+      "display": "Sophos XGS 116w",
+      "confirmed": false,
+      "generated": "xgs-bsp/data/AMDA0208-0002R00.txt",
       "orientation": "front",
       "rows": [
         {
@@ -629,6 +517,62 @@
             },
             {
               "label": "Port12",
+              "type": "rj45"
+            }
+          ]
+        }
+      ],
+      "bays": []
+    },
+    "sophos-xgs-138": {
+      "display": "Sophos XGS 138",
+      "confirmed": false,
+      "generated": "xgs-bsp/data/AMDA0224-0001R00.txt",
+      "orientation": "front",
+      "rows": [
+        {
+          "bay": "SFP+, 10G",
+          "items": [
+            {
+              "label": "F1",
+              "type": "sfp+"
+            },
+            {
+              "label": "F2",
+              "type": "sfp+"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 1G",
+          "items": [
+            {
+              "label": "Port1",
+              "type": "rj45"
+            },
+            {
+              "label": "Port2",
+              "type": "rj45"
+            },
+            {
+              "label": "Port3",
+              "type": "rj45"
+            },
+            {
+              "label": "Port4",
+              "type": "rj45"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 2.5G",
+          "items": [
+            {
+              "label": "Port5",
+              "type": "rj45"
+            },
+            {
+              "label": "Port6",
               "type": "rj45"
             }
           ]
@@ -1070,6 +1014,76 @@
         "D"
       ]
     },
+    "sophos-xgs-5580": {
+      "display": "Sophos XGS 5580",
+      "confirmed": false,
+      "generated": "xgs-bsp/data/AMDA0228-0003aR00.txt",
+      "orientation": "front",
+      "rows": [
+        {
+          "bay": "SFP28, 25G",
+          "items": [
+            {
+              "label": "F1",
+              "type": "sfp28"
+            },
+            {
+              "label": "F2",
+              "type": "sfp28"
+            },
+            {
+              "label": "F3",
+              "type": "sfp28"
+            },
+            {
+              "label": "F4",
+              "type": "sfp28"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 2.5G",
+          "items": [
+            {
+              "label": "Port1",
+              "type": "rj45"
+            },
+            {
+              "label": "Port2",
+              "type": "rj45"
+            },
+            {
+              "label": "Port3",
+              "type": "rj45"
+            },
+            {
+              "label": "Port4",
+              "type": "rj45"
+            },
+            {
+              "label": "Port5",
+              "type": "rj45"
+            },
+            {
+              "label": "Port6",
+              "type": "rj45"
+            },
+            {
+              "label": "Port7",
+              "type": "rj45"
+            },
+            {
+              "label": "Port8",
+              "type": "rj45"
+            }
+          ]
+        }
+      ],
+      "bays": [
+        "A",
+        "B"
+      ]
+    },
     "sophos-xgs-6500": {
       "display": "Sophos XGS 6500",
       "confirmed": false,
@@ -1174,112 +1188,8 @@
         "D"
       ]
     },
-    "sophos-xgs-6500-amda0204-0099": {
-      "display": "Sophos XGS 6500",
-      "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0204-0099R00.txt",
-      "orientation": "front",
-      "rows": [
-        {
-          "bay": "SFP+, 10G",
-          "items": [
-            {
-              "label": "F1",
-              "type": "sfp+"
-            },
-            {
-              "label": "F2",
-              "type": "sfp+"
-            },
-            {
-              "label": "F3",
-              "type": "sfp+"
-            },
-            {
-              "label": "F4",
-              "type": "sfp+"
-            },
-            {
-              "label": "F5",
-              "type": "sfp+"
-            },
-            {
-              "label": "F6",
-              "type": "sfp+"
-            },
-            {
-              "label": "F7",
-              "type": "sfp+"
-            },
-            {
-              "label": "F8",
-              "type": "sfp+"
-            },
-            {
-              "label": "F9",
-              "type": "sfp+"
-            },
-            {
-              "label": "F10",
-              "type": "sfp+"
-            },
-            {
-              "label": "F11",
-              "type": "sfp+"
-            },
-            {
-              "label": "F12",
-              "type": "sfp+"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 1G",
-          "items": [
-            {
-              "label": "Port1",
-              "type": "rj45"
-            },
-            {
-              "label": "Port2",
-              "type": "rj45"
-            },
-            {
-              "label": "Port3",
-              "type": "rj45"
-            },
-            {
-              "label": "Port4",
-              "type": "rj45"
-            },
-            {
-              "label": "Port5",
-              "type": "rj45"
-            },
-            {
-              "label": "Port6",
-              "type": "rj45"
-            },
-            {
-              "label": "Port7",
-              "type": "rj45"
-            },
-            {
-              "label": "Port8",
-              "type": "rj45"
-            }
-          ]
-        }
-      ],
-      "bays": [
-        "A",
-        "B",
-        "C",
-        "D"
-      ]
-    },
-    "sophos-xgs-7500-xgs-8500": {
-      "display": "Sophos XGS 7500 / XGS 8500",
+    "sophos-xgs-7500": {
+      "display": "Sophos XGS 7500",
       "confirmed": false,
       "generated": "xgs-bsp/data/AMDA0205-0001aR00.txt",
       "orientation": "front",
@@ -1395,23 +1305,85 @@
         "D"
       ]
     },
-    "sophos-xgs-116": {
-      "display": "Sophos XGS 116",
+    "sophos-xgs-7580": {
+      "display": "Sophos XGS 7580",
       "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0208-0001R00.txt",
+      "generated": "xgs-bsp/data/AMDA0226-0001bR00.txt",
       "orientation": "front",
       "rows": [
         {
-          "bay": "SFP, 1G",
+          "bay": "SFP+, 10G",
           "items": [
             {
               "label": "F1",
-              "type": "sfp"
+              "type": "sfp+"
+            },
+            {
+              "label": "F2",
+              "type": "sfp+"
+            },
+            {
+              "label": "F3",
+              "type": "sfp+"
+            },
+            {
+              "label": "F4",
+              "type": "sfp+"
             }
           ]
         },
         {
-          "bay": "RJ45, 1G",
+          "bay": "SFP28, 25G",
+          "items": [
+            {
+              "label": "F5",
+              "type": "sfp28"
+            },
+            {
+              "label": "F6",
+              "type": "sfp28"
+            },
+            {
+              "label": "F7",
+              "type": "sfp28"
+            },
+            {
+              "label": "F8",
+              "type": "sfp28"
+            },
+            {
+              "label": "F9",
+              "type": "sfp28"
+            },
+            {
+              "label": "F10",
+              "type": "sfp28"
+            },
+            {
+              "label": "F11",
+              "type": "sfp28"
+            },
+            {
+              "label": "F12",
+              "type": "sfp28"
+            }
+          ]
+        },
+        {
+          "bay": "QSFP28, 100G",
+          "items": [
+            {
+              "label": "F13",
+              "type": "qsfp28"
+            },
+            {
+              "label": "F14",
+              "type": "qsfp28"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 2.5G",
           "items": [
             {
               "label": "Port1",
@@ -1428,7 +1400,12 @@
             {
               "label": "Port4",
               "type": "rj45"
-            },
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 10G",
+          "items": [
             {
               "label": "Port5",
               "type": "rj45"
@@ -1436,32 +1413,86 @@
             {
               "label": "Port6",
               "type": "rj45"
-            },
-            {
-              "label": "Port7",
-              "type": "rj45"
-            },
-            {
-              "label": "Port8",
-              "type": "rj45"
             }
           ]
         }
       ],
-      "bays": []
+      "bays": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ]
     },
-    "sophos-xgs-116w": {
-      "display": "Sophos XGS 116w",
+    "sophos-xgs-8500": {
+      "display": "Sophos XGS 8500",
       "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0208-0002R00.txt",
+      "generated": "xgs-bsp/data/AMDA0205-0001bR00.txt",
       "orientation": "front",
       "rows": [
         {
-          "bay": "SFP, 1G",
+          "bay": "SFP+, 10G",
           "items": [
             {
               "label": "F1",
-              "type": "sfp"
+              "type": "sfp+"
+            },
+            {
+              "label": "F2",
+              "type": "sfp+"
+            },
+            {
+              "label": "F3",
+              "type": "sfp+"
+            },
+            {
+              "label": "F4",
+              "type": "sfp+"
+            },
+            {
+              "label": "F5",
+              "type": "sfp+"
+            },
+            {
+              "label": "F6",
+              "type": "sfp+"
+            },
+            {
+              "label": "F7",
+              "type": "sfp+"
+            },
+            {
+              "label": "F8",
+              "type": "sfp+"
+            },
+            {
+              "label": "F9",
+              "type": "sfp+"
+            },
+            {
+              "label": "F10",
+              "type": "sfp+"
+            },
+            {
+              "label": "F11",
+              "type": "sfp+"
+            },
+            {
+              "label": "F12",
+              "type": "sfp+"
+            }
+          ]
+        },
+        {
+          "bay": "QSFP28, 100G",
+          "items": [
+            {
+              "label": "F13",
+              "type": "qsfp28"
+            },
+            {
+              "label": "F14",
+              "type": "qsfp28"
             }
           ]
         },
@@ -1503,7 +1534,12 @@
           ]
         }
       ],
-      "bays": []
+      "bays": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ]
     },
     "sophos-xgs-88": {
       "display": "Sophos XGS 88",
@@ -1895,27 +1931,40 @@
       ],
       "bays": []
     },
-    "sophos-xgs-138": {
-      "display": "Sophos XGS 138",
+    "sophos-xgs-2180": {
+      "display": "Sophos XGS 2180",
       "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0224-0001R00.txt",
+      "generated": "xgs-bsp/data/AMDA0004-0001R00.txt",
       "orientation": "front",
       "rows": [
+        {
+          "bay": "SFP, 1G",
+          "items": [
+            {
+              "label": "F1",
+              "type": "sfp"
+            },
+            {
+              "label": "F2",
+              "type": "sfp"
+            }
+          ]
+        },
         {
           "bay": "SFP+, 10G",
           "items": [
             {
-              "label": "F1",
+              "label": "F3",
               "type": "sfp+"
             },
             {
-              "label": "F2",
+              "label": "F4",
               "type": "sfp+"
             }
           ]
         },
         {
-          "bay": "RJ45, 1G",
+          "bay": "RJ45, 2.5G",
           "items": [
             {
               "label": "Port1",
@@ -1932,12 +1981,7 @@
             {
               "label": "Port4",
               "type": "rj45"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 2.5G",
-          "items": [
+            },
             {
               "label": "Port5",
               "type": "rj45"
@@ -1945,16 +1989,248 @@
             {
               "label": "Port6",
               "type": "rj45"
+            },
+            {
+              "label": "Port7",
+              "type": "rj45"
+            },
+            {
+              "label": "Port8",
+              "type": "rj45"
             }
           ]
         }
       ],
-      "bays": []
+      "bays": [
+        "A"
+      ]
+    },
+    "sophos-xgs-2380": {
+      "display": "Sophos XGS 2380",
+      "confirmed": false,
+      "generated": "xgs-bsp/data/AMDA0004-0002aR00.txt",
+      "orientation": "front",
+      "rows": [
+        {
+          "bay": "SFP, 1G",
+          "items": [
+            {
+              "label": "F1",
+              "type": "sfp"
+            },
+            {
+              "label": "F2",
+              "type": "sfp"
+            }
+          ]
+        },
+        {
+          "bay": "SFP+, 10G",
+          "items": [
+            {
+              "label": "F3",
+              "type": "sfp+"
+            },
+            {
+              "label": "F4",
+              "type": "sfp+"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 2.5G",
+          "items": [
+            {
+              "label": "Port1",
+              "type": "rj45"
+            },
+            {
+              "label": "Port2",
+              "type": "rj45"
+            },
+            {
+              "label": "Port3",
+              "type": "rj45"
+            },
+            {
+              "label": "Port4",
+              "type": "rj45"
+            },
+            {
+              "label": "Port5",
+              "type": "rj45"
+            },
+            {
+              "label": "Port6",
+              "type": "rj45"
+            },
+            {
+              "label": "Port7",
+              "type": "rj45"
+            },
+            {
+              "label": "Port8",
+              "type": "rj45"
+            }
+          ]
+        }
+      ],
+      "bays": [
+        "A"
+      ]
+    },
+    "sophos-xgs-3180": {
+      "display": "Sophos XGS 3180",
+      "confirmed": false,
+      "generated": "xgs-bsp/data/AMDA0004-0002bR00.txt",
+      "orientation": "front",
+      "rows": [
+        {
+          "bay": "SFP+, 10G",
+          "items": [
+            {
+              "label": "F1",
+              "type": "sfp+"
+            },
+            {
+              "label": "F2",
+              "type": "sfp+"
+            }
+          ]
+        },
+        {
+          "bay": "SFP28, 25G",
+          "items": [
+            {
+              "label": "F3",
+              "type": "sfp28"
+            },
+            {
+              "label": "F4",
+              "type": "sfp28"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 2.5G",
+          "items": [
+            {
+              "label": "Port1",
+              "type": "rj45"
+            },
+            {
+              "label": "Port2",
+              "type": "rj45"
+            },
+            {
+              "label": "Port3",
+              "type": "rj45"
+            },
+            {
+              "label": "Port4",
+              "type": "rj45"
+            },
+            {
+              "label": "Port5",
+              "type": "rj45"
+            },
+            {
+              "label": "Port6",
+              "type": "rj45"
+            },
+            {
+              "label": "Port7",
+              "type": "rj45"
+            },
+            {
+              "label": "Port8",
+              "type": "rj45"
+            }
+          ]
+        }
+      ],
+      "bays": [
+        "A"
+      ]
+    },
+    "sophos-xgs-3380": {
+      "display": "Sophos XGS 3380",
+      "confirmed": false,
+      "generated": "xgs-bsp/data/AMDA0004-0003aR00.txt",
+      "orientation": "front",
+      "rows": [
+        {
+          "bay": "SFP+, 10G",
+          "items": [
+            {
+              "label": "F1",
+              "type": "sfp+"
+            },
+            {
+              "label": "F2",
+              "type": "sfp+"
+            }
+          ]
+        },
+        {
+          "bay": "SFP28, 25G",
+          "items": [
+            {
+              "label": "F3",
+              "type": "sfp28"
+            },
+            {
+              "label": "F4",
+              "type": "sfp28"
+            }
+          ]
+        },
+        {
+          "bay": "RJ45, 2.5G",
+          "items": [
+            {
+              "label": "Port1",
+              "type": "rj45"
+            },
+            {
+              "label": "Port2",
+              "type": "rj45"
+            },
+            {
+              "label": "Port3",
+              "type": "rj45"
+            },
+            {
+              "label": "Port4",
+              "type": "rj45"
+            },
+            {
+              "label": "Port5",
+              "type": "rj45"
+            },
+            {
+              "label": "Port6",
+              "type": "rj45"
+            },
+            {
+              "label": "Port7",
+              "type": "rj45"
+            },
+            {
+              "label": "Port8",
+              "type": "rj45"
+            }
+          ]
+        }
+      ],
+      "bays": [
+        "A"
+      ]
     },
     "sophos-xgs-6580": {
       "display": "Sophos XGS 6580",
       "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0225-0001R00.txt",
+      "generated": "xgs-bsp/data/AMDA0225-0001aR00.txt",
       "orientation": "front",
       "rows": [
         {
@@ -2034,335 +2310,6 @@
         "B",
         "C",
         "D"
-      ]
-    },
-    "sophos-xgs-7580": {
-      "display": "Sophos XGS 7580",
-      "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0226-0001R00.txt",
-      "orientation": "front",
-      "rows": [
-        {
-          "bay": "SFP+, 10G",
-          "items": [
-            {
-              "label": "F1",
-              "type": "sfp+"
-            },
-            {
-              "label": "F2",
-              "type": "sfp+"
-            },
-            {
-              "label": "F3",
-              "type": "sfp+"
-            },
-            {
-              "label": "F4",
-              "type": "sfp+"
-            }
-          ]
-        },
-        {
-          "bay": "SFP28, 25G",
-          "items": [
-            {
-              "label": "F5",
-              "type": "sfp28"
-            },
-            {
-              "label": "F6",
-              "type": "sfp28"
-            },
-            {
-              "label": "F7",
-              "type": "sfp28"
-            },
-            {
-              "label": "F8",
-              "type": "sfp28"
-            },
-            {
-              "label": "F9",
-              "type": "sfp28"
-            },
-            {
-              "label": "F10",
-              "type": "sfp28"
-            },
-            {
-              "label": "F11",
-              "type": "sfp28"
-            },
-            {
-              "label": "F12",
-              "type": "sfp28"
-            }
-          ]
-        },
-        {
-          "bay": "QSFP28, 100G",
-          "items": [
-            {
-              "label": "F13",
-              "type": "qsfp28"
-            },
-            {
-              "label": "F14",
-              "type": "qsfp28"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 2.5G",
-          "items": [
-            {
-              "label": "Port1",
-              "type": "rj45"
-            },
-            {
-              "label": "Port2",
-              "type": "rj45"
-            },
-            {
-              "label": "Port3",
-              "type": "rj45"
-            },
-            {
-              "label": "Port4",
-              "type": "rj45"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 10G",
-          "items": [
-            {
-              "label": "Port5",
-              "type": "rj45"
-            },
-            {
-              "label": "Port6",
-              "type": "rj45"
-            }
-          ]
-        }
-      ],
-      "bays": [
-        "A",
-        "B",
-        "C",
-        "D"
-      ]
-    },
-    "sophos-xgs-4310": {
-      "display": "Sophos XGS 4310",
-      "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0228-0001R00.txt",
-      "orientation": "front",
-      "rows": [
-        {
-          "bay": "SFP28, 25G",
-          "items": [
-            {
-              "label": "F1",
-              "type": "sfp28"
-            },
-            {
-              "label": "F2",
-              "type": "sfp28"
-            },
-            {
-              "label": "F3",
-              "type": "sfp28"
-            },
-            {
-              "label": "F4",
-              "type": "sfp28"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 2.5G",
-          "items": [
-            {
-              "label": "Port1",
-              "type": "rj45"
-            },
-            {
-              "label": "Port2",
-              "type": "rj45"
-            },
-            {
-              "label": "Port3",
-              "type": "rj45"
-            },
-            {
-              "label": "Port4",
-              "type": "rj45"
-            },
-            {
-              "label": "Port5",
-              "type": "rj45"
-            },
-            {
-              "label": "Port6",
-              "type": "rj45"
-            },
-            {
-              "label": "Port7",
-              "type": "rj45"
-            },
-            {
-              "label": "Port8",
-              "type": "rj45"
-            }
-          ]
-        }
-      ],
-      "bays": [
-        "A",
-        "B"
-      ]
-    },
-    "sophos-xgs-4310-amda0228-0002": {
-      "display": "Sophos XGS 4310",
-      "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0228-0002R00.txt",
-      "orientation": "front",
-      "rows": [
-        {
-          "bay": "SFP28, 25G",
-          "items": [
-            {
-              "label": "F1",
-              "type": "sfp28"
-            },
-            {
-              "label": "F2",
-              "type": "sfp28"
-            },
-            {
-              "label": "F3",
-              "type": "sfp28"
-            },
-            {
-              "label": "F4",
-              "type": "sfp28"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 2.5G",
-          "items": [
-            {
-              "label": "Port1",
-              "type": "rj45"
-            },
-            {
-              "label": "Port2",
-              "type": "rj45"
-            },
-            {
-              "label": "Port3",
-              "type": "rj45"
-            },
-            {
-              "label": "Port4",
-              "type": "rj45"
-            },
-            {
-              "label": "Port5",
-              "type": "rj45"
-            },
-            {
-              "label": "Port6",
-              "type": "rj45"
-            },
-            {
-              "label": "Port7",
-              "type": "rj45"
-            },
-            {
-              "label": "Port8",
-              "type": "rj45"
-            }
-          ]
-        }
-      ],
-      "bays": [
-        "A",
-        "B"
-      ]
-    },
-    "sophos-xgs-4310-amda0228-0003": {
-      "display": "Sophos XGS 4310",
-      "confirmed": false,
-      "generated": "xgs-bsp/data/AMDA0228-0003R00.txt",
-      "orientation": "front",
-      "rows": [
-        {
-          "bay": "SFP28, 25G",
-          "items": [
-            {
-              "label": "F1",
-              "type": "sfp28"
-            },
-            {
-              "label": "F2",
-              "type": "sfp28"
-            },
-            {
-              "label": "F3",
-              "type": "sfp28"
-            },
-            {
-              "label": "F4",
-              "type": "sfp28"
-            }
-          ]
-        },
-        {
-          "bay": "RJ45, 2.5G",
-          "items": [
-            {
-              "label": "Port1",
-              "type": "rj45"
-            },
-            {
-              "label": "Port2",
-              "type": "rj45"
-            },
-            {
-              "label": "Port3",
-              "type": "rj45"
-            },
-            {
-              "label": "Port4",
-              "type": "rj45"
-            },
-            {
-              "label": "Port5",
-              "type": "rj45"
-            },
-            {
-              "label": "Port6",
-              "type": "rj45"
-            },
-            {
-              "label": "Port7",
-              "type": "rj45"
-            },
-            {
-              "label": "Port8",
-              "type": "rj45"
-            }
-          ]
-        }
-      ],
-      "bays": [
-        "A",
-        "B"
       ]
     },
     "sophos-xgs-87": {
@@ -3297,5 +3244,14 @@
     "unknown": {
       "note": "a module this table does not describe yet"
     }
+  },
+  "not_drawn": {
+    "models": [
+      "XGS 4380",
+      "XGS 4580",
+      "XGS 5510",
+      "XGS 6510"
+    ],
+    "why": "no board file of the vendor's describes their board"
   }
 }

@@ -179,7 +179,10 @@ jobs:
         .github/ISSUE_TEMPLATE/*.yml:run
         src/opnsense/scripts/linkhealth/chassis.json:all
         src/opnsense/scripts/linkhealth/faceplates.json:all
-      known_gaps: XGS 2180, XGS 2380, XGS 3180, XGS 3380, AMDA0004-0001, AMDA0004-0002, AMDA0004-0003, AMDA0204-0099
+      # Until os-xgs-npu's table names every model of the range (2026-12-02): the models these tables
+      # name that its main does not have yet, and the "XGS 4310" its main still has and no vendor list
+      # of models does. Once that table is on its main, each is printed as no longer a gap, to be taken out.
+      known_gaps: XGS 2180, XGS 2380, XGS 3180, XGS 3380, XGS 4380, XGS 4580, XGS 5510, XGS 5580, XGS 6510, XGS 4310, AMDA0004-0001, AMDA0004-0002, AMDA0004-0003
 
   # Every source file opens with its SPDX line and its author's copyright line, "Copyright (c) 2026
   # Abdelmonem Awad", in its own comment style: a file without them fails, named. os-xgs-npu's

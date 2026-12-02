@@ -373,6 +373,8 @@
                 "{{ lang._('faceplate, SFP cages on the switch') }}",
             'The switch\'s two SFP cages (its ports 9 and 10), 1G. No transceiver access from the host: the cage EEPROMs are on the coprocessor\'s I2C.':
                 "{{ lang._('The switch\'s two SFP cages (its ports 9 and 10), 1G. No transceiver access from the host: the cage EEPROMs are on the coprocessor\'s I2C.') }}",
+            '2.5G copper on the AQR412C quad PHY':
+                "{{ lang._('2.5G copper on the AQR412C quad PHY') }}",
             '10G SFP+ cages on the coprocessor':
                 "{{ lang._('10G SFP+ cages on the coprocessor') }}",
             'The two cages on the coprocessor\'s own MAC (BGX2), 10G. Their modules are read on the coprocessor, and XGS: Transceivers shows what they report; here, link and counters.':
@@ -390,8 +392,6 @@
                 "{{ lang._('The host\'s own gigabit NIC, printed MGMT on the panel: not a front port of the coprocessor, and the one port the host drives itself.') }}",
             'The switch\'s two SFP cages, 1G. No transceiver access from the host.':
                 "{{ lang._('The switch\'s two SFP cages, 1G. No transceiver access from the host.') }}",
-            '2.5G copper on the AQR412C quad PHY':
-                "{{ lang._('2.5G copper on the AQR412C quad PHY') }}",
             'FleXi module, bay A': "{{ lang._('FleXi module, bay A') }}",
             'This bay enumerates before the faceplate ports.':
                 "{{ lang._('This bay enumerates before the faceplate ports.') }}",
@@ -409,10 +409,10 @@
             'Ports keep their interface names. Set a label per port by hand under Interfaces > Link Health > Settings, or contribute a table for this appliance.':
                 "{{ lang._('Ports keep their interface names. Set a label per port by hand under Interfaces > Link Health > Settings, or contribute a table for this appliance.') }}",
             'SFP, 1G': "{{ lang._('SFP, 1G') }}",
-            'SFP+, 10G': "{{ lang._('SFP+, 10G') }}",
-            'RJ45, 2.5G': "{{ lang._('RJ45, 2.5G') }}",
-            'SFP28, 25G': "{{ lang._('SFP28, 25G') }}",
             'RJ45, 1G': "{{ lang._('RJ45, 1G') }}",
+            'RJ45, 2.5G': "{{ lang._('RJ45, 2.5G') }}",
+            'SFP+, 10G': "{{ lang._('SFP+, 10G') }}",
+            'SFP28, 25G': "{{ lang._('SFP28, 25G') }}",
             'QSFP28, 40G': "{{ lang._('QSFP28, 40G') }}",
             'QSFP28, 100G': "{{ lang._('QSFP28, 100G') }}",
             'RJ45, 10G': "{{ lang._('RJ45, 10G') }}",

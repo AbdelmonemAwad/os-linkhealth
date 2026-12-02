@@ -435,23 +435,31 @@ way to see *which* label is wrong.
 
 ## Sophos XGS: generated, not written by hand
 
-Every Sophos XGS board and every FleXi module is already in both files, written by
-`tools/gen-xgs-hardware.py` from the vendor's GPL board support files:
+Every Sophos XGS model and every FleXi module is already in both files, written by
+`tools/gen-xgs-hardware.py` from the vendor's GPL board support files and os-xgs-npu's table of the
+models (`website/data/devices.json` in os-xgs-npu):
 
 ```sh
-tools/gen-xgs-hardware.py <path to xgs-bsp/data>            # rewrite the generated entries
-tools/gen-xgs-hardware.py <path to xgs-bsp/data> --check    # exit 1 if they are out of date
+tools/gen-xgs-hardware.py <path to xgs-bsp/data> --devices <os-xgs-npu>/website/data/devices.json           # rewrite
+tools/gen-xgs-hardware.py <path to xgs-bsp/data> --devices <os-xgs-npu>/website/data/devices.json --check   # exit 1 if out of date
 ```
 
+- **A model** of os-xgs-npu's table becomes a `chassis.json` entry under its own name, one a model:
+  a model of the two families os-xgs-npu drives matched on `serial: <its assembly>`, every other on
+  `product: ^XGS$` and its system version (`version: ^4300[Rr][0-9]+$`), as the vendor's installer
+  picks it. Where two models share an assembly, its class letter picks the board file
+  (`AMDA0004-0002aR00.txt` is the XGS 2380's, `...bR00.txt` the XGS 3180's). A model no board file
+  describes is named and not drawn, and `faceplates.json` lists it under `not_drawn`.
 - **A board file** (`AMDA0203-0001R05.txt`, "1UL XGS 4300") gives every port's printed label,
-  socket and speed and the board's expansion bays; it becomes a `chassis.json` entry matched on
-  `serial: AMDA0203-0001` and a `faceplates.json` drawing with a row per kind of socket and speed
-  and a `bays` list. Numbered labels are written `Port<n>`, as the hand-made entries write them.
+  socket and speed and the board's expansion bays; it becomes the model's `faceplates.json` drawing
+  with a row per kind of socket and speed and a `bays` list. Numbered labels are written `Port<n>`,
+  as the hand-made entries write them. Its first line is not taken for the model's name: on the
+  AMDA0228 files it names an "XGS 4310" that no list of the vendor's models has.
 - **A module file** (`AMDA0207-0001R00.txt`, "phymod 4x10GBaseSR (SFP+)") is a template; it
   becomes an entry under `modules` in `faceplates.json`, keyed by the part number the coprocessor
   reads off the fitted module.
-- Test fixtures, an evaluation build and a placeholder file are skipped. Two assemblies sold under
-  one name are both kept, the second under a key ending in its assembly number.
+- Test fixtures, an evaluation build and a placeholder file are skipped, and so is a board file no
+  model of the table is (another product line's class, an assembly no model has).
 - The XGS 3300, the XGS 136 and the XG330 entries were checked on the machine and are left alone;
   their boards are not generated. A generated board on a family os-xgs-npu drives (AMDA0201,
   AMDA0202) takes that hand-made entry's unit-to-label groups, minus any port the board lacks.

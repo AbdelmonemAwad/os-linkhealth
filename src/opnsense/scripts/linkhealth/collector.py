@@ -418,6 +418,13 @@ def read_chassis(models):
     candidates = {field: {value} for field, value in fields.items()}
     candidates['product'].add(named['product'])
     candidates['version'].add(named['version'])
+    # And the system's own, always: the models the vendor's installer picks by the system product and
+    # version ("XGS", "4500r3") are matched on those (tools/gen-xgs-hardware.py, since 2026-12-02),
+    # whatever the board's block says - its version is not known to be a bare revision on every board.
+    if values.get('smbios.system.product'):
+        candidates['product'].add(values['smbios.system.product'])
+    if values.get('smbios.system.version'):
+        candidates['version'].add(values['smbios.system.version'])
 
     chosen, table = 'generic', models.get('generic', {})
     for key, model in models.items():
