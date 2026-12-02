@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
 """Generate chassis.json and faceplates.json entries for every Sophos XGS board, and the FleXi
 module table, from the vendor's own board files.
 
@@ -276,6 +277,7 @@ def dump(obj):
 def main(argv):
     if len(argv) < 2:
         print(__doc__.split('\n\n')[1])
+        print('gen-xgs-hardware.py, from os-linkhealth (https://github.com/AbdelmonemAwad/os-linkhealth)')
         return 64
     chassis, faces = generate(argv[1])
     out = {CHASSIS: dump(chassis), FACEPLATES: dump(faces)}
