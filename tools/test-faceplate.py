@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-linkhealth (https://github.com/AbdelmonemAwad/os-linkhealth). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """The ARMADA boards' unit-to-label groups and the XGS 87 drawing, checked without a firewall.
 
     python3 tools/test-faceplate.py [--svg <file>]
