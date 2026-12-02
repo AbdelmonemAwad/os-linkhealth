@@ -180,3 +180,9 @@ jobs:
         src/opnsense/scripts/linkhealth/chassis.json:all
         src/opnsense/scripts/linkhealth/faceplates.json:all
       known_gaps: XGS 2180, XGS 2380, XGS 3180, XGS 3380, AMDA0004-0001, AMDA0004-0002, AMDA0004-0003, AMDA0204-0099
+
+  # Every source file opens with its SPDX line and its author's copyright line, "Copyright (c) 2026
+  # Abdelmonem Awad", in its own comment style: a file without them fails, named. os-xgs-npu's
+  # plugin-headers workflow, the same for every plugin.
+  headers:
+    uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-headers.yml@main
