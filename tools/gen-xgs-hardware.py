@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
-"""Generate chassis.json and faceplates.json entries for every Sophos XGS board, and the FleXi
-module table, from the vendor's own board files.
+"""Generate chassis.json and faceplates.json entries for every Sophos XGS model, and the FleXi
+module table, from the vendor's own board files and os-xgs-npu's table of the models.
 
-    tools/gen-xgs-hardware.py <xgs-bsp/data directory> [--check]
+    tools/gen-xgs-hardware.py <xgs-bsp/data directory> --devices <os-xgs-npu's website/data/devices.json> [--check]
 
 THE SOURCE. The vendor's GPL board support package carries one file per assembly in
 xgs-bsp/data: a board's file names every front port as it is printed, its kind of socket and its
@@ -12,11 +12,25 @@ speed, and the expansion bays it has; a module's file is a template of the same,
 the bay's letter when the module is fitted. Those are facts about the hardware - counts, printed
 labels, socket kinds - and they are what this reads. Nothing is copied from a picture.
 
-WHAT IT WRITES. Into chassis.json, before the hand-made entries: one entry per board, matched on
-the assembly number in the board's own serial (smbios.planar.serial carries "AMDA0203-0001" and the
-like), so a model is recognised exactly and before any looser match. Into faceplates.json: the
-same models' drawings - one row per kind of socket and speed, then one row per expansion bay - and
-"modules", every module the vendor describes, which the bay rows are filled from at run time.
+THE MODELS. Which models there are, and which board file is each one's, is os-xgs-npu's table
+(website/data/devices.json, which its tools/devices-table.py writes from scripts/xgs/models.py): every
+model of the range, forty with the Wi-Fi ones, each with its assembly and, where two models share one,
+the class letter that picks its board file - the XGS 2380 and 3180 are both AMDA0004-0002, a and b.
+Until 2026-12-02 the names were the board files' first lines, and those named a model that does not
+exist (the "XGS 4310" of the AMDA0228 files), put two models in one entry where a class letter tells
+them apart (the XGS 2380 and 3180, the XGS 7500 and 8500), and one of another product line beside an
+XGS (the class b of AMDA0004-0003).
+
+WHAT IT WRITES. Into chassis.json, before the hand-made entries: one entry per model. A model of the
+two families os-xgs-npu drives is matched on the assembly number in its board's own serial
+(smbios.planar.serial carries "AMDA0201-0003" and the like), as it was read on both appliances run
+there. Every other model is matched on what the vendor's own installer picks it by: the system
+product "XGS" and the system version, "<number>[W]r<revision>" (4500r3, 118Wr1) - its planar serial is
+not known to carry the assembly, and two of them share one. A model with no board file of its own
+(the XGS 4380, 4580, 5510 and 6510) is named and has no drawing. Into faceplates.json: the drawings
+of the models with a board file - one row per kind of socket and speed, then one row per expansion
+bay - and "modules", every module the vendor describes, which the bay rows are filled from at run
+time.
 
 Every generated entry carries "generated", and is replaced, never edited, on the next run. The
 hand-made entries - the XGS 3300, the XGS 136 and the XG 330, which were checked port by port on
@@ -173,6 +187,8 @@ def slug(name):
 
 
 def build(datadir):
+    """Every board file's ports and bays, by assembly and class letter ('' where the file has none),
+    the newest revision's; and every module's."""
     boards, modules = {}, {}
     for fname in sorted(os.listdir(datadir)):
         m = re.match(r'(AMDA\d{4})-(\d{4})([ab]?)R(\d+)\.txt$', fname)
@@ -192,8 +208,8 @@ def build(datadir):
         ports, slots = parse_board(text)
         if not ports:
             continue
-        entry = boards.setdefault(assembly, {'names': [], 'ports': ports, 'slots': slots,
-                                             'rev': -1, 'file': fname})
+        entry = boards.setdefault((assembly, m.group(3)), {'names': [], 'ports': ports, 'slots': slots,
+                                                           'rev': -1, 'file': fname})
         name = product(desc)
         if name not in entry['names']:
             entry['names'].append(name)
@@ -202,33 +218,56 @@ def build(datadir):
     return boards, modules
 
 
-def generate(datadir):
+def table_models(devices):
+    """Every model of os-xgs-npu's table: (model, assembly or None, class or None, whether a driver of
+    its drives it), the pages' variants and then the models a page waits for."""
+    with open(devices, encoding='utf-8') as handle:
+        data = json.load(handle)
+    out = []
+    for page in data['pages']:
+        for v in page['variants']:
+            out.append((v['model'], v['assembly'], v.get('class'), bool(page.get('driver'))))
+    for row in data['others']:
+        assembly = row['assembly'] if row['assembly'].startswith('AMDA') else None
+        out.append((row['model'], assembly, row.get('class'), False))
+    return out
+
+
+def version_match(model):
+    """The system version the vendor's installer picks the model by: 'XGS 118w' is 118Wr1."""
+    number = model.split(' ')[1]
+    return '^%s%s[Rr][0-9]+$' % (number.rstrip('w'), '[Ww]' if number.endswith('w') else '')
+
+
+def generate(datadir, devices):
     chassis = json.loads(read(CHASSIS))
     faces = json.loads(read(FACEPLATES))
     boards, modules = build(datadir)
 
     hand = {k: v for k, v in chassis['models'].items() if not v.get('generated')}
     hand_faces = {k: v for k, v in faces['models'].items() if not v.get('generated')}
-    generated, gfaces = {}, {}
-    for assembly in sorted(boards):
+    generated, gfaces, not_drawn = {}, {}, []
+    for name, assembly, cls, driven in table_models(devices):
         if assembly in HAND_MADE:
             continue
-        b = boards[assembly]
-        name = ' / '.join(b['names'])
+        b = boards.get((assembly, cls or '')) or boards.get((assembly, ''))
         key = slug(name)
-        if key in generated:
-            # Two assemblies sold under one name (the XGS 6500 is AMDA0204-0002 and -0099):
-            # both are kept, each matched on its own number.
-            key = '%s-%s' % (key, assembly.lower())
-        entry = {
-            'display': 'Sophos %s' % name,
-            'verified': False,
-            'generated': 'xgs-bsp/data/' + b['file'],
-            'match': {'maker': '^Sophos$', 'serial': assembly},
-        }
+        entry = {'display': 'Sophos %s' % name, 'verified': False}
+        if b:
+            entry['generated'] = 'xgs-bsp/data/' + b['file']
+        else:
+            entry['generated'] = "os-xgs-npu's table of the models: no board file of its own"
+        if driven:
+            entry['match'] = {'maker': '^Sophos$', 'serial': assembly}
+        else:
+            entry['match'] = {'product': '^XGS$', 'version': version_match(name)}
+        if b is None:
+            generated[key] = entry
+            not_drawn.append(name)
+            continue
         donor = GROUPS_FROM.get(assembly.split('-')[0])
         source = ARMADA_GROUPS.get(assembly)
-        if source is None and donor and donor in hand:
+        if source is None and donor and donor in hand and driven:
             source = hand[donor].get('groups', [])
         if source is not None:
             labels = {p['label'] for p in b['ports']}
@@ -251,8 +290,8 @@ def generate(datadir):
 
     # The hand-made entries' bays, which the drawing had no row for before modules were read.
     for key, assembly in (('sophos-xgs-3300', 'AMDA0202-0004'),):
-        if key in hand_faces and assembly in boards:
-            hand_faces[key]['bays'] = boards[assembly]['slots']
+        if key in hand_faces and (assembly, '') in boards:
+            hand_faces[key]['bays'] = boards[(assembly, '')]['slots']
 
     # Generated boards first: an exact assembly match must win over a looser hand-made one.
     models = {}
@@ -264,6 +303,9 @@ def generate(datadir):
     fmodels.update(hand_faces)
     faces['models'] = fmodels
     faces['modules'] = {k: modules[k] for k in sorted(modules)}
+    # the models os-xgs-npu's table names whose board no board file describes: in chassis.json by
+    # name, and drawn when one does
+    faces['not_drawn'] = {'models': not_drawn, 'why': "no board file of the vendor's describes their board"}
     for kind, hint in (('sfp28', {'width': 44, 'height': 24, 'shape': 'cage'}),
                        ('qsfp28', {'width': 54, 'height': 26, 'shape': 'cage'})):
         faces['port_types'].setdefault(kind, hint)
@@ -275,11 +317,11 @@ def dump(obj):
 
 
 def main(argv):
-    if len(argv) < 2:
+    if len(argv) < 4 or '--devices' not in argv:
         print(__doc__.split('\n\n')[1])
         print('gen-xgs-hardware.py, from os-linkhealth (https://github.com/AbdelmonemAwad/os-linkhealth)')
         return 64
-    chassis, faces = generate(argv[1])
+    chassis, faces = generate(argv[1], argv[argv.index('--devices') + 1])
     out = {CHASSIS: dump(chassis), FACEPLATES: dump(faces)}
     if '--check' in argv:
         stale = [os.path.basename(p) for p, text in out.items() if read(p) != text]

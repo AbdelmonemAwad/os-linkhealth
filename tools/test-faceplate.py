@@ -176,6 +176,36 @@ else:
         with open(sys.argv[sys.argv.index('--svg') + 1], 'w', encoding='utf-8') as handle:
             handle.write(svg)
 
+# (c2) which table an appliance gets, from its SMBIOS values: a model the vendor's installer picks by
+# its system version is matched on it whatever the board's block says, and the two run here as before
+def chassis_of(kenv):
+    real = collector._run
+    collector._run = lambda args: ''.join('%s="%s"\n' % kv for kv in kenv.items())
+    try:
+        return collector.read_chassis(CHASSIS)[0]['table']
+    finally:
+        collector._run = real
+
+
+check('an XGS 4500 by its system version, the board block naming no model',
+      chassis_of({'smbios.planar.maker': 'Sophos', 'smbios.planar.product': 'XGS', 'smbios.planar.version': 'R01',
+                  'smbios.system.product': 'XGS', 'smbios.system.version': '4500r3'}), 'sophos-xgs-4500')
+check('an XGS 118w by its system version',
+      chassis_of({'smbios.system.maker': 'Sophos', 'smbios.system.product': 'XGS', 'smbios.system.version': '118Wr1'}),
+      'sophos-xgs-118w')
+check('the XGS 3300 as before',
+      chassis_of({'smbios.planar.maker': 'Sophos', 'smbios.planar.product': 'XGS', 'smbios.planar.version': '09',
+                  'smbios.system.product': 'XGS', 'smbios.system.version': '3300r1',
+                  'smbios.planar.serial': 'XYZAMDA0202-0004QQ12345678'}), 'sophos-xgs-3300')
+check('the XGS 136 as before',
+      chassis_of({'smbios.planar.maker': 'Sophos', 'smbios.planar.product': 'XGS', 'smbios.planar.version': '08',
+                  'smbios.system.product': 'XGS', 'smbios.system.version': '136r1',
+                  'smbios.planar.serial': 'XYZAMDA0201-000312345678'}), 'sophos-xgs-136')
+check('an XGS 2100 by its assembly, as before',
+      chassis_of({'smbios.planar.maker': 'Sophos', 'smbios.planar.product': 'XGS', 'smbios.planar.version': '05',
+                  'smbios.system.product': 'XGS', 'smbios.system.version': '2100r1',
+                  'smbios.planar.serial': 'XYZAMDA0202-0001QQ12345678'}), 'sophos-xgs-2100')
+
 # (d) the generator keeps the hand-made drawing, on board files written here
 spec = importlib.util.spec_from_file_location('gen', os.path.join(HERE, 'gen-xgs-hardware.py'))
 gen = importlib.util.module_from_spec(spec)
@@ -188,7 +218,14 @@ with tempfile.TemporaryDirectory() as tmp:
     for name, desc in (('AMDA0200-0001R03.txt', 'Desktop XGS 87'), ('AMDA0200-0002R03.txt', 'Desktop XGS 87w')):
         with open(os.path.join(tmp, name), 'w', encoding='utf-8') as handle:
             handle.write('# %s\n%s' % (desc, BOARD))
-    chassis, faces = gen.generate(tmp)
+    # the models as os-xgs-npu's table names them: the XGS 87 and its 87w, of a family it drives
+    devices = os.path.join(tmp, 'devices.json')
+    with open(devices, 'w', encoding='utf-8') as handle:
+        json.dump({'pages': [{'model': 'XGS 87', 'driver': 'npuep', 'variants': [
+            {'model': 'XGS 87', 'assembly': 'AMDA0200-0001'}, {'model': 'XGS 87w', 'assembly': 'AMDA0200-0002'}]},
+            {'model': 'XGS 88', 'driver': None, 'variants': [{'model': 'XGS 88w', 'assembly': 'AMDA0220-0002'}]}],
+            'others': [{'model': 'XGS 4380', 'assembly': '-'}]}, handle)
+    chassis, faces = gen.generate(tmp, devices)
 drawn = faces['models']['sophos-xgs-87']
 check('regenerated: the XGS 87 drawing stands', drawn, FACES['models']['sophos-xgs-87'])
 check('regenerated: the XGS 87 chassis entry is generated',
@@ -196,6 +233,16 @@ check('regenerated: the XGS 87 chassis entry is generated',
 check('regenerated: its groups', [(g['units'], g['label']) for g in chassis['models']['sophos-xgs-87']['groups']],
       [([1, 4], 'Port%d'), ([5, 5], 'F%d')])
 check('regenerated: the XGS 87w drawing is generated', bool(faces['models']['sophos-xgs-87w'].get('generated')), True)
+# a model of a family os-xgs-npu has no driver for is matched on its system version, as the vendor's
+# installer picks it, and one with no board file of its own is named and not drawn
+check('regenerated: the XGS 87 matched on its assembly', chassis['models']['sophos-xgs-87']['match'],
+      {'maker': '^Sophos$', 'serial': 'AMDA0200-0001'})
+check('regenerated: the XGS 88w matched on its system version', chassis['models']['sophos-xgs-88w']['match'],
+      {'product': '^XGS$', 'version': '^88[Ww][Rr][0-9]+$'})
+check('regenerated: the XGS 4380 named, not drawn', ('sophos-xgs-4380' in chassis['models'], 'sophos-xgs-4380' in faces['models']),
+      (True, False))
+for version, want in (('88Wr1', True), ('88wr2', True), ('88r1', False), ('188Wr1', False)):
+    check('the XGS 88w by %s' % version, bool(re.search(chassis['models']['sophos-xgs-88w']['match']['version'], version)), want)
 
 print('%d failure(s)' % failures if failures else 'all passed')
 sys.exit(1 if failures else 0)

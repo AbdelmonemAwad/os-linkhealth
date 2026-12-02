@@ -20,33 +20,6 @@
     "A group may also say 'identify_led': false when somebody has stood in front of that appliance and confirmed the sockets do not light. A /dev/led node only means the driver offered one; whether a light is wired to it is a property of the board, and no interface can be asked. It passes the same verify gate as the labels, so a table cannot make this claim about a card that is not the card it describes."
   ],
   "models": {
-    "sophos-xgs-2180": {
-      "display": "Sophos XGS 2180",
-      "verified": false,
-      "generated": "xgs-bsp/data/AMDA0004-0001R00.txt",
-      "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0004-0001"
-      }
-    },
-    "sophos-xgs-2380-xgs-3180": {
-      "display": "Sophos XGS 2380 / XGS 3180",
-      "verified": false,
-      "generated": "xgs-bsp/data/AMDA0004-0002aR00.txt",
-      "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0004-0002"
-      }
-    },
-    "sophos-xgs-3380-ndr-3300": {
-      "display": "Sophos XGS 3380 / NDR 3300",
-      "verified": false,
-      "generated": "xgs-bsp/data/AMDA0004-0003aR00.txt",
-      "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0004-0003"
-      }
-    },
     "sophos-xgs-87": {
       "display": "Sophos XGS 87",
       "verified": false,
@@ -171,6 +144,84 @@
       "match": {
         "maker": "^Sophos$",
         "serial": "AMDA0200-0004"
+      },
+      "groups": [
+        {
+          "driver": "npup",
+          "units": [
+            1,
+            8
+          ],
+          "label": "Port%d",
+          "start": 1,
+          "bay": "1G copper on the 88E6193X switch",
+          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
+          "identify_led": true,
+          "identify": "coprocessor",
+          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
+        },
+        {
+          "driver": "npup",
+          "units": [
+            9,
+            9
+          ],
+          "label": "F%d",
+          "start": 1,
+          "bay": "1G SFP cage on the 88E6193X switch",
+          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
+          "identify_led": true,
+          "identify": "coprocessor",
+          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
+        }
+      ]
+    },
+    "sophos-xgs-116": {
+      "display": "Sophos XGS 116",
+      "verified": false,
+      "generated": "xgs-bsp/data/AMDA0208-0001R00.txt",
+      "match": {
+        "maker": "^Sophos$",
+        "serial": "AMDA0208-0001"
+      },
+      "groups": [
+        {
+          "driver": "npup",
+          "units": [
+            1,
+            8
+          ],
+          "label": "Port%d",
+          "start": 1,
+          "bay": "1G copper on the 88E6193X switch",
+          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
+          "identify_led": true,
+          "identify": "coprocessor",
+          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
+        },
+        {
+          "driver": "npup",
+          "units": [
+            9,
+            9
+          ],
+          "label": "F%d",
+          "start": 1,
+          "bay": "1G SFP cage on the 88E6193X switch",
+          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
+          "identify_led": true,
+          "identify": "coprocessor",
+          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
+        }
+      ]
+    },
+    "sophos-xgs-116w": {
+      "display": "Sophos XGS 116w",
+      "verified": false,
+      "generated": "xgs-bsp/data/AMDA0208-0002R00.txt",
+      "match": {
+        "maker": "^Sophos$",
+        "serial": "AMDA0208-0002"
       },
       "groups": [
         {
@@ -404,6 +455,59 @@
         }
       ]
     },
+    "sophos-xgs-138": {
+      "display": "Sophos XGS 138",
+      "verified": false,
+      "generated": "xgs-bsp/data/AMDA0224-0001R00.txt",
+      "match": {
+        "maker": "^Sophos$",
+        "serial": "AMDA0224-0001"
+      },
+      "groups": [
+        {
+          "driver": "npup",
+          "units": [
+            1,
+            4
+          ],
+          "label": "Port%d",
+          "start": 1,
+          "bay": "1G copper on the 88E6193X switch",
+          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
+          "identify_led": true,
+          "identify": "coprocessor",
+          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
+        },
+        {
+          "driver": "npup",
+          "units": [
+            5,
+            6
+          ],
+          "label": "Port%d",
+          "start": 5,
+          "bay": "2.5G copper on the AQR412C quad PHY",
+          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
+          "identify_led": true,
+          "identify": "coprocessor",
+          "identify_led_note": "The light is lit by the coprocessor's identify tool over the management link, by the printed label; confirmed by eye on an XGS 136 on 2026-10-17."
+        },
+        {
+          "driver": "npup",
+          "units": [
+            7,
+            8
+          ],
+          "label": "F%d",
+          "start": 1,
+          "bay": "10G SFP+ cages on the coprocessor",
+          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
+          "identify_led": true,
+          "identify": "coprocessor",
+          "identify_led_note": "The light is lit by the coprocessor's identify tool over the management link, by the printed label; confirmed by eye on an XGS 136 on 2026-10-17."
+        }
+      ]
+    },
     "sophos-xgs-2100": {
       "display": "Sophos XGS 2100",
       "verified": false,
@@ -597,8 +701,8 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0203-0001R05.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0203-0001"
+        "product": "^XGS$",
+        "version": "^4300[Rr][0-9]+$"
       }
     },
     "sophos-xgs-4500": {
@@ -606,8 +710,8 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0203-0002R05.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0203-0002"
+        "product": "^XGS$",
+        "version": "^4500[Rr][0-9]+$"
       }
     },
     "sophos-xgs-5500": {
@@ -615,8 +719,17 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0204-0001R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0204-0001"
+        "product": "^XGS$",
+        "version": "^5500[Rr][0-9]+$"
+      }
+    },
+    "sophos-xgs-5580": {
+      "display": "Sophos XGS 5580",
+      "verified": false,
+      "generated": "xgs-bsp/data/AMDA0228-0003aR00.txt",
+      "match": {
+        "product": "^XGS$",
+        "version": "^5580[Rr][0-9]+$"
       }
     },
     "sophos-xgs-6500": {
@@ -624,113 +737,44 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0204-0002R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0204-0002"
+        "product": "^XGS$",
+        "version": "^6500[Rr][0-9]+$"
       }
     },
-    "sophos-xgs-6500-amda0204-0099": {
-      "display": "Sophos XGS 6500",
-      "verified": false,
-      "generated": "xgs-bsp/data/AMDA0204-0099R00.txt",
-      "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0204-0099"
-      }
-    },
-    "sophos-xgs-7500-xgs-8500": {
-      "display": "Sophos XGS 7500 / XGS 8500",
+    "sophos-xgs-7500": {
+      "display": "Sophos XGS 7500",
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0205-0001aR00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0205-0001"
+        "product": "^XGS$",
+        "version": "^7500[Rr][0-9]+$"
       }
     },
-    "sophos-xgs-116": {
-      "display": "Sophos XGS 116",
+    "sophos-xgs-7580": {
+      "display": "Sophos XGS 7580",
       "verified": false,
-      "generated": "xgs-bsp/data/AMDA0208-0001R00.txt",
+      "generated": "xgs-bsp/data/AMDA0226-0001bR00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0208-0001"
-      },
-      "groups": [
-        {
-          "driver": "npup",
-          "units": [
-            1,
-            8
-          ],
-          "label": "Port%d",
-          "start": 1,
-          "bay": "1G copper on the 88E6193X switch",
-          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
-          "identify_led": true,
-          "identify": "coprocessor",
-          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
-        },
-        {
-          "driver": "npup",
-          "units": [
-            9,
-            9
-          ],
-          "label": "F%d",
-          "start": 1,
-          "bay": "1G SFP cage on the 88E6193X switch",
-          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
-          "identify_led": true,
-          "identify": "coprocessor",
-          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
-        }
-      ]
+        "product": "^XGS$",
+        "version": "^7580[Rr][0-9]+$"
+      }
     },
-    "sophos-xgs-116w": {
-      "display": "Sophos XGS 116w",
+    "sophos-xgs-8500": {
+      "display": "Sophos XGS 8500",
       "verified": false,
-      "generated": "xgs-bsp/data/AMDA0208-0002R00.txt",
+      "generated": "xgs-bsp/data/AMDA0205-0001bR00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0208-0002"
-      },
-      "groups": [
-        {
-          "driver": "npup",
-          "units": [
-            1,
-            8
-          ],
-          "label": "Port%d",
-          "start": 1,
-          "bay": "1G copper on the 88E6193X switch",
-          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
-          "identify_led": true,
-          "identify": "coprocessor",
-          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
-        },
-        {
-          "driver": "npup",
-          "units": [
-            9,
-            9
-          ],
-          "label": "F%d",
-          "start": 1,
-          "bay": "1G SFP cage on the 88E6193X switch",
-          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
-          "identify_led": true,
-          "identify": "coprocessor",
-          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
-        }
-      ]
+        "product": "^XGS$",
+        "version": "^8500[Rr][0-9]+$"
+      }
     },
     "sophos-xgs-88": {
       "display": "Sophos XGS 88",
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0220-0001R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0220-0001"
+        "product": "^XGS$",
+        "version": "^88[Rr][0-9]+$"
       }
     },
     "sophos-xgs-88w": {
@@ -738,8 +782,8 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0220-0002R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0220-0002"
+        "product": "^XGS$",
+        "version": "^88[Ww][Rr][0-9]+$"
       }
     },
     "sophos-xgs-108": {
@@ -747,8 +791,8 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0221-0001R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0221-0001"
+        "product": "^XGS$",
+        "version": "^108[Rr][0-9]+$"
       }
     },
     "sophos-xgs-108w": {
@@ -756,8 +800,8 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0221-0002R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0221-0002"
+        "product": "^XGS$",
+        "version": "^108[Ww][Rr][0-9]+$"
       }
     },
     "sophos-xgs-118": {
@@ -765,8 +809,8 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0222-0001R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0222-0001"
+        "product": "^XGS$",
+        "version": "^118[Rr][0-9]+$"
       }
     },
     "sophos-xgs-118w": {
@@ -774,8 +818,8 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0222-0002R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0222-0002"
+        "product": "^XGS$",
+        "version": "^118[Ww][Rr][0-9]+$"
       }
     },
     "sophos-xgs-128": {
@@ -783,8 +827,8 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0223-0001R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0223-0001"
+        "product": "^XGS$",
+        "version": "^128[Rr][0-9]+$"
       }
     },
     "sophos-xgs-128w": {
@@ -792,106 +836,89 @@
       "verified": false,
       "generated": "xgs-bsp/data/AMDA0223-0002R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0223-0002"
+        "product": "^XGS$",
+        "version": "^128[Ww][Rr][0-9]+$"
       }
     },
-    "sophos-xgs-138": {
-      "display": "Sophos XGS 138",
+    "sophos-xgs-2180": {
+      "display": "Sophos XGS 2180",
       "verified": false,
-      "generated": "xgs-bsp/data/AMDA0224-0001R00.txt",
+      "generated": "xgs-bsp/data/AMDA0004-0001R00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0224-0001"
-      },
-      "groups": [
-        {
-          "driver": "npup",
-          "units": [
-            1,
-            4
-          ],
-          "label": "Port%d",
-          "start": 1,
-          "bay": "1G copper on the 88E6193X switch",
-          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
-          "identify_led": true,
-          "identify": "coprocessor",
-          "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over os-xgs-npu's management link, by the printed label. Confirmed by eye on an XGS 136 on 2026-10-17."
-        },
-        {
-          "driver": "npup",
-          "units": [
-            5,
-            6
-          ],
-          "label": "Port%d",
-          "start": 5,
-          "bay": "2.5G copper on the AQR412C quad PHY",
-          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
-          "identify_led": true,
-          "identify": "coprocessor",
-          "identify_led_note": "The light is lit by the coprocessor's identify tool over the management link, by the printed label; confirmed by eye on an XGS 136 on 2026-10-17."
-        },
-        {
-          "driver": "npup",
-          "units": [
-            7,
-            8
-          ],
-          "label": "F%d",
-          "start": 1,
-          "bay": "10G SFP+ cages on the coprocessor",
-          "note": "Named by the npuep driver's port table in os-xgs-npu, which numbers each npup unit by its printed label; link state and media come from the coprocessor's network agent.",
-          "identify_led": true,
-          "identify": "coprocessor",
-          "identify_led_note": "The light is lit by the coprocessor's identify tool over the management link, by the printed label; confirmed by eye on an XGS 136 on 2026-10-17."
-        }
-      ]
+        "product": "^XGS$",
+        "version": "^2180[Rr][0-9]+$"
+      }
+    },
+    "sophos-xgs-2380": {
+      "display": "Sophos XGS 2380",
+      "verified": false,
+      "generated": "xgs-bsp/data/AMDA0004-0002aR00.txt",
+      "match": {
+        "product": "^XGS$",
+        "version": "^2380[Rr][0-9]+$"
+      }
+    },
+    "sophos-xgs-3180": {
+      "display": "Sophos XGS 3180",
+      "verified": false,
+      "generated": "xgs-bsp/data/AMDA0004-0002bR00.txt",
+      "match": {
+        "product": "^XGS$",
+        "version": "^3180[Rr][0-9]+$"
+      }
+    },
+    "sophos-xgs-3380": {
+      "display": "Sophos XGS 3380",
+      "verified": false,
+      "generated": "xgs-bsp/data/AMDA0004-0003aR00.txt",
+      "match": {
+        "product": "^XGS$",
+        "version": "^3380[Rr][0-9]+$"
+      }
+    },
+    "sophos-xgs-4380": {
+      "display": "Sophos XGS 4380",
+      "verified": false,
+      "generated": "os-xgs-npu's table of the models: no board file of its own",
+      "match": {
+        "product": "^XGS$",
+        "version": "^4380[Rr][0-9]+$"
+      }
+    },
+    "sophos-xgs-4580": {
+      "display": "Sophos XGS 4580",
+      "verified": false,
+      "generated": "os-xgs-npu's table of the models: no board file of its own",
+      "match": {
+        "product": "^XGS$",
+        "version": "^4580[Rr][0-9]+$"
+      }
+    },
+    "sophos-xgs-5510": {
+      "display": "Sophos XGS 5510",
+      "verified": false,
+      "generated": "os-xgs-npu's table of the models: no board file of its own",
+      "match": {
+        "product": "^XGS$",
+        "version": "^5510[Rr][0-9]+$"
+      }
+    },
+    "sophos-xgs-6510": {
+      "display": "Sophos XGS 6510",
+      "verified": false,
+      "generated": "os-xgs-npu's table of the models: no board file of its own",
+      "match": {
+        "product": "^XGS$",
+        "version": "^6510[Rr][0-9]+$"
+      }
     },
     "sophos-xgs-6580": {
       "display": "Sophos XGS 6580",
       "verified": false,
-      "generated": "xgs-bsp/data/AMDA0225-0001R00.txt",
+      "generated": "xgs-bsp/data/AMDA0225-0001aR00.txt",
       "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0225-0001"
-      }
-    },
-    "sophos-xgs-7580": {
-      "display": "Sophos XGS 7580",
-      "verified": false,
-      "generated": "xgs-bsp/data/AMDA0226-0001R00.txt",
-      "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0226-0001"
-      }
-    },
-    "sophos-xgs-4310": {
-      "display": "Sophos XGS 4310",
-      "verified": false,
-      "generated": "xgs-bsp/data/AMDA0228-0001R00.txt",
-      "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0228-0001"
-      }
-    },
-    "sophos-xgs-4310-amda0228-0002": {
-      "display": "Sophos XGS 4310",
-      "verified": false,
-      "generated": "xgs-bsp/data/AMDA0228-0002R00.txt",
-      "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0228-0002"
-      }
-    },
-    "sophos-xgs-4310-amda0228-0003": {
-      "display": "Sophos XGS 4310",
-      "verified": false,
-      "generated": "xgs-bsp/data/AMDA0228-0003R00.txt",
-      "match": {
-        "maker": "^Sophos$",
-        "serial": "AMDA0228-0003"
+        "product": "^XGS$",
+        "version": "^6580[Rr][0-9]+$"
       }
     },
     "sophos-xg330": {
