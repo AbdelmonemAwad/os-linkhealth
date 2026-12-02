@@ -277,6 +277,7 @@ def dump(obj):
 def main(argv):
     if len(argv) < 2:
         print(__doc__.split('\n\n')[1])
+        print('gen-xgs-hardware.py, from os-linkhealth (https://github.com/AbdelmonemAwad/os-linkhealth)')
         return 64
     chassis, faces = generate(argv[1])
     out = {CHASSIS: dump(chassis), FACEPLATES: dump(faces)}
