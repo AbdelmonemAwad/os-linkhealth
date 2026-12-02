@@ -18,6 +18,15 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.10
+
+* Source headers put right and checked, each release saved at Software
+  Heritage, and where the scripts come from in their usage
+* Every XGS model by os-xgs-npu's table: one entry a model, matched as the
+  installer picks it
+* Official source and credit: a notice in the README, the full text in
+  NOTICE, and the origin lines in each source file's header
+
 1.0.9
 
 * the XGS 87, 87w, 107, 107w, 116, 116w and 138: each npup port named
