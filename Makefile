@@ -10,7 +10,7 @@
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
 PLUGIN_NAME=		linkhealth
-PLUGIN_VERSION=		1.0.9
+PLUGIN_VERSION=		1.0.10
 PLUGIN_COMMENT=		Per-port cable and transceiver health with email alerts
 PLUGIN_MAINTAINER=	eg2@live.com
 
