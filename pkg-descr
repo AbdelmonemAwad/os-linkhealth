@@ -18,6 +18,15 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.10
+
+* Every XGS model has an entry of its own, taken from os-xgs-npu's table
+  and matched as the vendor's installer picks it; the XGS 4380, 4580,
+  5510 and 6510 are named and not drawn, as no board file describes
+  their board
+* Every source file names where it comes from and carries the project's
+  notice
+
 1.0.9
 
 * the XGS 87, 87w, 107, 107w, 116, 116w and 138: each npup port named
