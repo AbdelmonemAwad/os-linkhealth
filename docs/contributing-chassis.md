@@ -328,7 +328,7 @@ same shape: a `version`, a `comment`, and a `models` object you add one entry to
     "sophos-xg330": {
       "display": "Sophos XG 330 (rev 2)",
       "confirmed": false,
-      "confirmed_note": "Port order and bay grouping are corroborated by three independent witnesses on the reference machine: the owner's own interface names, the chip and PCI-subdevice boundaries, and two contiguous MAC blocks. The physical ARRANGEMENT below - which row, and left-to-right position - is drawn from the owner's description and has not been checked against the metal.",
+      "confirmed_note": "Port order and bay grouping are corroborated by three independent witnesses on the reference machine: the interface names set on it, the chip and PCI-subdevice boundaries, and two contiguous MAC blocks. The physical ARRANGEMENT below - which row, and left-to-right position - is drawn from a description and has not been checked against the metal.",
       "units": 1,
       "orientation": "front",
       "rows": [
