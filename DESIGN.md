@@ -19,7 +19,7 @@ forever.
 
 The second signal is **downshift**: a port negotiating below the fastest rung its own PHY
 advertises. It is the one rich signal available on *every* driver, including those with no error
-counters at all (**D**), and it catches the classic broken pair — the owner has a switch port
+counters at all (**D**), and it catches the classic broken pair — a switch port
 sitting at 100M on a 1G cable (**R**, from the switch's own UI).
 
 Optical telemetry (DOM) is **corroboration only, never the verdict**. During a real fault on the
@@ -46,8 +46,8 @@ found this fault in seconds: the two ends of one fibre held different modules.
   seated in such a cage at all.
 - **No per-cable verdict behind an internal switch chip.** Appliances that present many faceplate
   jacks through one MAC can only be judged as one port.
-- **No verdict from packet loss alone.** The owner's switch answers floods of pings with 0.6% loss
-  and zero frame errors — that is its CPU protecting itself, not a bad cable (**V**).
+- **No verdict from packet loss alone.** The reference machine's switch answers floods of pings
+  with 0.6% loss and zero frame errors — that is its CPU protecting itself, not a bad cable (**V**).
 
 ## 2. Capabilities, not tiers
 
@@ -212,7 +212,7 @@ The whole point is that an alert says **"PortA3"**, not `igb2`. Detection is
 
 A model entry describes **groups**, never a flat list, because module bays enumerate before the
 faceplate. On the XG330 the FleXi module takes `igb0`–`igb7` while the printed `Port1` is `igb8`
-(**V**, and corroborated by the owner's own interface names).
+(**V**, and corroborated by the interface names set on that machine).
 
 ```json
 {
@@ -329,8 +329,8 @@ test saturates the link while it runs.
 ## 9. Integration instead of reinvention
 
 - `/var/tmp/node_exporter/linkhealth.prom` is written each cycle (temp file + rename) when that
-  directory exists, exporting **cumulative** counters as Prometheus wants them. The owner already
-  has `os-node_exporter` installed (**V**).
+  directory exists, exporting **cumulative** counters as Prometheus wants them. The reference
+  machine already has `os-node_exporter` installed (**V**).
 - Neighbour identity is left to `os-lldpd` if it is installed; we do not implement LLDP.
 - Long-term graphing is left to whatever already collects it. This plugin owns the verdict, not the
   time series.
