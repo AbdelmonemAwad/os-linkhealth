@@ -222,8 +222,8 @@ QUEUE_PACKETS = re.compile(r'^dev\.[a-z]+\.\d+\.queue\d+\.(?:rx|tx)_packets:\s*(
 # What was measured on the reference appliance, with tcpdump rather than counters:
 #   100 packets/s  - longest gap 1.05 s, dark for 300 ms or more over half the time,
 #                    and the beat is plainly visible there;
-#   7,000-19,000 packets/s - no gap as long as 20 ms, never dark, and the owner looking
-#                    at the socket saw nothing at all.
+#   7,000-19,000 packets/s - no gap as long as 20 ms, never dark, and nothing at all was
+#                    seen at the socket.
 # Between those two we have not measured, and saying otherwise would be inventing a
 # number. So the page is quiet below the first, says it may not be readable in between,
 # and refuses above the second - naming the rate it measured, so the refusal can be
