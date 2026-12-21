@@ -11,7 +11,7 @@
     "",
     "min_frames exists because a rate computed from a handful of frames is not a measurement. Below",
     "it the verdict is 'idle' - neither green nor red - and the GUI says so in words.",
-    "max_accumulate_seconds: a quiet port keeps adding its windows together until it has min_frames to judge, or until this long has passed - after which it is judged on what little it saw, and says so. Without this a lightly used gigabit port would read 'not enough traffic' for ever, which is how the owner noticed the gap."
+    "max_accumulate_seconds: a quiet port keeps adding its windows together until it has min_frames to judge, or until this long has passed - after which it is judged on what little it saw, and says so. Without this a lightly used gigabit port would read 'not enough traffic' for ever, which is how the gap was noticed."
   ],
   "error_ppm": {
     "watch": 10,
