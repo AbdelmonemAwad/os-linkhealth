@@ -392,8 +392,42 @@ out right to left as well, because a mail that reads backwards is a mail nobody 
 ## Installation
 
 The plugin is not in the OPNsense plugin repository yet, so there is no
-`pkg install os-linkhealth`. There is a package, and you build it — on the firewall,
-from this repository, in one command. Building needs no root and installs nothing.
+`pkg install os-linkhealth`. Install one of its signed
+[releases](https://github.com/AbdelmonemAwad/os-linkhealth/releases):
+
+- **From XGS: Updates**, where [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) is
+  installed: its *Plugins* tab lists the plugin with its latest release, and **Install** takes that
+  release only as signed with the project's release key, and runs the installer it carries.
+- **By hand**, anywhere else: take three files of the latest release -
+  `os-linkhealth-<tag>.tar.gz`, `release.json` and `release.json.sig` - and the release key's
+  public half, `xgs-release-key-13ed7f86.pub`, from this repository's
+  `src/opnsense/scripts/linkhealth/release-keys/` (its fingerprint is on
+  [Is your copy official?](https://npuforge.org/official/#signed-releases)). In the folder that
+  holds them, as root:
+
+  ```sh
+  openssl pkeyutl -verify -pubin -inkey xgs-release-key-13ed7f86.pub -rawin -in release.json -sigfile release.json.sig
+  sha256 os-linkhealth-<tag>.tar.gz
+  tar -xzf os-linkhealth-<tag>.tar.gz -C /root
+  sh /root/os-linkhealth-<tag>/install/install.sh
+  ```
+
+  Run the last two lines only when OpenSSL answers "Signature Verified Successfully" and `sha256`
+  prints the digest that `release.json` gives as `sha256` - the checks an update makes.
+- **From the release's package**, `os-linkhealth-<version>.pkg`, with `pkg add`. The release
+  key does not sign the package; GitHub signs it as a file of the release, and
+  `gh release verify-asset <tag> os-linkhealth-<version>.pkg -R AbdelmonemAwad/os-linkhealth`
+  checks it.
+
+Then open **Interfaces → Link Health** - **XGS → Link Health** when os-xgs-npu is installed.
+Give it two minutes before you judge the
+page: the first run only records a baseline, and a verdict needs a window to compare
+against.
+
+### Building from main (development, unsigned)
+
+`main` is not a release, and nothing signs it. To try it, build a package from it - on the firewall,
+in one command. Building needs no root and installs nothing.
 
 ```sh
 fetch -o /tmp/linkhealth.tar.gz https://github.com/AbdelmonemAwad/os-linkhealth/archive/refs/heads/main.tar.gz
@@ -433,11 +467,6 @@ Then, as root:
 pkg add /tmp/os-linkhealth-*.pkg
 ```
 
-Then open **Interfaces → Link Health** - **XGS → Link Health** when os-xgs-npu is installed.
-Give it two minutes before you judge the
-page: the first run only records a baseline, and a verdict needs a window to compare
-against.
-
 A newer version goes on over an installed one with `pkg add -f`. Settings in `config.xml` and
 state under `/var/db` survive, because pkg replaces only the files the package owns.
 
@@ -463,6 +492,10 @@ running, and removal is `install/uninstall.sh` rather than `pkg delete`.
 ```sh
 pkg delete os-linkhealth
 ```
+
+That is for the package. Installed by its installer - from XGS: Updates or by hand - it is removed by
+the `install/uninstall.sh` in the tree of the release installed, unpacked as above:
+`sh /root/os-linkhealth-<tag>/install/uninstall.sh`.
 
 Settings stay in `config.xml` and the counter baseline in `/var/db/linkhealth`, so a
 reinstall picks up where it left off. ~~One thing removal cannot undo: the translated
