@@ -44,9 +44,13 @@ climbing by a few thousand frames a minute. That is the whole reason this plugin
 is why the verdict is built on the *change* in error counters over a window and never on optical
 telemetry.
 
-Tested on OPNsense 26.7.4_1 / FreeBSD 15.1, on one machine: an ex-Sophos XG330 with eighteen
-`igb` ports and two `ix` ports. Everything below that says **measured here** was measured on that
-machine. Everything else comes from the FreeBSD driver sources, and is marked where it matters. On 2026-10-31 it runs on OPNsense 26.7.8_1 on the first XGS 3300.
+Tested on OPNsense 26.7.4_1 / FreeBSD 15.1, on one machine: an ex-Sophos XG330 with eighteen `igb`
+ports and two `ix` ports. Everything below that says **measured here** was measured on that machine.
+Everything else comes from the FreeBSD driver sources, and is marked where it matters. On 2026-10-31
+it ran on OPNsense 26.7.8_1 on the first XGS 3300. 1.0.9 was tried on the second XGS 3300 and the
+XGS 136 before its release (2026-11-22); 1.0.10, the latest (2026-12-20), by its tests, as the lab
+has none of the models it newly matches ([its
+notes](https://github.com/AbdelmonemAwad/os-linkhealth/releases/tag/v1.0.10)).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#the-fault-that-produced-this-plugin">The fault that produced this plugin</a> &middot; <a href="#verdict-states">Verdict states</a> &middot; <a href="#what-a-port-can-tell-you">What a port can tell you</a> &middot; <a href="#the-page">The page</a> &middot; <a href="#the-front-panel-and-why-it-is-drawn-rather-than-photographed">The front panel, and why it is drawn rather than photographed</a> &middot; <a href="#the-load-test">The load test</a> &middot; <a href="#alerts">Alerts</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#how-it-works">How it works</a> &middot; <a href="#port-labels-and-adding-your-appliance">Port labels, and adding your appliance</a> &middot; <a href="#known-limitations">Known limitations</a> &middot; <a href="#in-the-xgs-image">In the XGS image</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#license">License</a></p>
 
@@ -168,7 +172,7 @@ only be a label.
 | `NETSTAT` | aggregate in/out error counters | always (`netstat -i -b -n -W`, read once for the whole machine) |
 | `MEDIA_LADDER` | the list of media the PHY advertises, which is what makes downshift detectable | `ifconfig -m` printed a `supported media` block |
 | `COUNTERS` | per-cause hardware counters (CRC, alignment, symbol, length, …) | the driver is in `drivers.json` **and** one probe OID answers |
-| `IDENTIFY_LED` | this socket's own LED can be made to blink, which is what turns a drawn layout from a claim into something somebody has checked | `/dev/led/<interface>` exists, which is the driver's own answer ~~and the whole test~~; or, on a Sophos XGS appliance, its chassis group says `identify: coprocessor` and os-xgs-npu can reach the coprocessor (`npu-run.sh`, or the management link) |
+| `IDENTIFY_LED` | this socket's own LED can be made to blink, which is what turns a drawn layout from a claim into something somebody has checked | `/dev/led/<interface>` exists, which is the driver's own answer; or, on a Sophos XGS appliance, its chassis group says `identify: coprocessor` and os-xgs-npu can reach the coprocessor (`npu-run.sh`, or the management link) |
 | `OPTICS_INVENTORY` | module type, vendor, part number, serial number | `ifconfig -v` printed a `plugged:` line |
 | `OPTICS_DOM` | temperature, voltage, receive power, transmit bias | `ifconfig -v` also printed a `module temperature:` line |
 
@@ -498,12 +502,10 @@ the `install/uninstall.sh` in the tree of the release installed, unpacked as abo
 `sh /root/os-linkhealth-<tag>/install/uninstall.sh`.
 
 Settings stay in `config.xml` and the counter baseline in `/var/db/linkhealth`, so a
-reinstall picks up where it left off. ~~One thing removal cannot undo: the translated
-strings were merged into the shared GUI catalogues, and they stay until those
-catalogues are next replaced by an OPNsense update.~~ Since 2026-10-22 this plugin merges
-nothing into the catalogues: its Arabic, the page's and the mail's, is in
-[opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue with the rest
-of the GUI, so the page and the alerts are in Arabic where that plugin is installed.
+reinstall picks up where it left off. Since 2026-10-22 this plugin merges nothing into the
+catalogues: its Arabic, the page's and the mail's, is in
+[opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue with the rest of
+the GUI, so the page and the alerts are in Arabic where that plugin is installed.
 
 ### What a package outside the OPNsense repository does not get
 
@@ -582,9 +584,9 @@ and not drawn: no board file describes their board. Generated entries say so (`"
 `"verified": false`); the XGS 3300, the XGS 136 and the XG330, which were checked socket by socket on
 the machine, keep their hand-made entries, and the generator never touches them.
 
-~~The XGS range is in both files whole: **35 boards**~~ - until 2026-12-02 the entries were one a board
-file and named by its first line: an "XGS 4310" that no list of the vendor's models has, the XGS 2380
-and 3180 in one entry and the XGS 7500 and 8500 in another, where a class letter tells them apart.
+Until 2026-12-02 the entries were one a board file and named by its first line: an "XGS 4310" that
+no list of the vendor's models has, the XGS 2380 and 3180 in one entry and the XGS 7500 and 8500 in
+another, where a class letter tells them apart.
 
 A board draws a row per kind of socket and speed and **one row per expansion bay**, which is filled
 at run time from what is fitted: on an XGS appliance running
