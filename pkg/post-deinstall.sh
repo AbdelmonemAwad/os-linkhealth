@@ -25,6 +25,10 @@
 # about: the files this plugin writes outside its own package, the entry it made in
 # config.xml, and the GUI's caches.
 
+# A self-check still waiting for pkg to end is stopped first: it would find its own files gone, and leave a
+# record that says so. The bracket keeps the pattern from matching a shell that carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[l]inkhealth/selfcheck' 2> /dev/null || true
+
 # node_exporter reads whatever text files it finds in this directory, so this one would be
 # scraped for ever, frozen at the last cycle, long after the collector that wrote it is gone.
 rm -f /var/tmp/node_exporter/linkhealth.prom
@@ -37,6 +41,9 @@ rm -f /var/tmp/node_exporter/linkhealth.prom
 # even though the script it is running from was deleted underneath it a moment ago.
 rm -f /var/run/linkhealth-identify.lock /var/run/linkhealth-identify.lock.stop
 rm -f /var/run/linkhealth-test.lock
+
+# The self-check's record, so that a later install looks for itself and holds nothing off from before.
+rm -rf /var/db/os-linkhealth
 
 # Take the plugin back out of config.xml's system/firmware/plugins. Left in, it would be a
 # plugin OPNsense believes it is managing and cannot find, and that list is what a plugin

@@ -66,6 +66,7 @@ import exporters     # noqa: E402
 import flaps         # noqa: E402
 import identify      # noqa: E402
 import loadtest      # noqa: E402
+import safemode      # noqa: E402
 import state         # noqa: E402
 import verdict as verdicts  # noqa: E402
 
@@ -79,7 +80,7 @@ def log(message, level=syslog.LOG_NOTICE):
     syslog.closelog()
 
 
-def settings(thresholds):
+def settings(thresholds, root=None):
     """Plugin settings, with the shipped defaults behind every one of them.
 
     Written so that a fresh installation works before anybody opens the
@@ -110,10 +111,11 @@ def settings(thresholds):
         'ports': {},
     }
 
-    try:
-        root = ET.parse(CONFIG).getroot()
-    except Exception:
-        return values, None
+    if root is None:
+        try:
+            root = ET.parse(CONFIG).getroot()
+        except Exception:
+            return values, None
 
     general = root.find(MODEL + '/general')
     if general is not None:
@@ -338,8 +340,28 @@ def sweep(now=None, quiet=False):
     return status
 
 
+def mail_off():
+    """Why the self-check (selfcheck.py) has the alert mail switched off, or '' where it is on.
+
+    Its record says so (safemode.py): Monit's settings, which the mail is sent with, were not where or as
+    alerts.mail_settings() reads them at boot, after an update of OPNsense or after an install of this
+    plugin - and a mail sent with them read wrongly could go out another way than the owner set, its login
+    in clear. A later check that passes switches it back on.
+    """
+    off = safemode.off('mail')
+    if not off:
+        return ''
+    checks = ', '.join(str(check) for check in off.get('checks') or []) or 'a check'
+    return 'the alert mail is switched off by the self-check (%s failed) until a check passes' % checks
+
+
 def notify(status, options, root):
     """Send at most one message, about everything that changed."""
+    # Nothing decided while the mail is off, and the self-check has said why: the alerts' memory stays as it
+    # was, so a port still in fault once it is back on is mailed, and the recovery of one whose fault was
+    # mailed before. One that failed and recovered in between is not.
+    if mail_off():
+        return
     faults, recoveries, memory = alerts.decide(status, state.load_alerts(), options)
     state.save_alerts(memory)
     if not faults and not recoveries:
@@ -567,6 +589,10 @@ def main(argv):
     if command == 'testmail':
         thresholds = collector.load_json('thresholds.json')
         options, root = settings(thresholds)
+        off = mail_off()
+        if off:
+            print(json.dumps({'status': 'error', 'message': off}))
+            return 1
         try:
             mail = alerts.mail_settings(root)
             recipients = [address.strip() for address in options['recipients'].split(',') if address.strip()]

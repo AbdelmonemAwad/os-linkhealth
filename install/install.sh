@@ -107,6 +107,17 @@ fi
 rm -f /usr/local/opnsense/scripts/linkhealth/i18n/ui/ar_SA.json     /usr/local/opnsense/scripts/linkhealth/i18n/ui/part-a.json     /usr/local/opnsense/scripts/linkhealth/i18n/ui/part-b.json     /usr/local/opnsense/scripts/linkhealth/i18n/ui/part-c.json     /usr/local/opnsense/scripts/linkhealth/i18n/ui/part-d.json     /usr/local/opnsense/scripts/linkhealth/i18n/ui/glossary.json     /usr/local/opnsense/scripts/linkhealth/merge_ui_translations.py     /usr/local/etc/rc.syshook.d/start/62-linkhealth     /usr/local/share/pkg/triggers/os-linkhealth.ucl     /var/db/linkhealth/i18n-owned.json
 configctl webgui restart > /dev/null 2>&1 || true
 
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py), as after every install or update of the plugin: its hooks made runnable, and
+# the check started detached, waiting for an install or update still going on to end - nothing it says, and
+# nothing it does, can stop the install. A part whose assumption broke is switched off, one that was off and
+# holds again switched back on.
+chmod 755 /usr/local/opnsense/scripts/linkhealth/selfcheck.py /usr/local/opnsense/scripts/linkhealth/selfcheck_probe.php \
+    /usr/local/etc/rc.syshook.d/start/50-linkhealth-selfcheck \
+    /usr/local/etc/rc.syshook.d/update/50-linkhealth-selfcheck
+/usr/sbin/daemon -f /usr/local/opnsense/scripts/linkhealth/selfcheck.py --after install --wait > /dev/null 2>&1 || true
+# selfcheck: end
+
 # What this install is, for the self-update: the commit, from a git checkout, or from the
 # .source-commit stamp that an xgs-image-builder image or the self-update leaves in the tree.
 # Without either it is recorded as unknown, and the self-update takes the latest release once.

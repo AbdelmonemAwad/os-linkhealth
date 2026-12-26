@@ -1,5 +1,6 @@
 [
  "Identify {port}",
+ "Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. Switching this off, or on again, is not done yet and is tried every hour: %2$s. The system log says why.",
  "This socket is drawn on the front panel, but the machine reports no port behind it.",
  "{label} is the name this firewall was told to use for {if}. Somebody typed it here; it was not read off the appliance by this plugin.",
  "This plugin calls {if} by the name {label} because the built-in table for this appliance says so. A table is a claim, not a witness: nobody has looked at the metal on your behalf.",
@@ -393,5 +394,7 @@
  "1G SFP cage on the 88E6193X switch",
  "2.5G copper on the AQR412C quad PHY",
  "Drawn from photographs of the back of an XGS 87, where all its network sockets are: DC IN, COM with a USB port below it, the F1 cage, the four copper sockets in two lines (1/LAN over 2/WAN, 3/DMZ over 4), and Reset. The cables in 1/LAN and 2/WAN matched the two ports the same appliance reported up. No socket has been watched blink yet.",
- "back panel"
+ "back panel",
+ "Alert mails",
+ "Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. Switched off until a later check passes: %2$s. The rest of %1$s works."
 ]

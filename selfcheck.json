@@ -1,0 +1,31 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-linkhealth",
+ "scripts": "linkhealth",
+ "tag": "linkhealth",
+ "title": "Link Health",
+ "location": "/ui/linkhealth",
+ "status": "LinkHealthSelfCheck",
+ "parts": {
+  "mail": {
+   "name": "the alert mails",
+   "label": "Alert mails",
+   "off": "No alert, recovery or test mail is sent. The sweeps, the verdicts, the page and the node_exporter file go on. Back on, a port still in fault is mailed, and the recovery of one whose fault was mailed before; one that failed and recovered in between is not.",
+   "looks": "OPNsense's Monit settings, whose mail server, port, encryption and login the mail goes out with, still where and as the alerts read them: Monit's model at OPNsense/monit, its general section with the mailserver, port, username, password and ssl fields, ssl a yes or no."
+  }
+ },
+ "contract": {},
+ "skip": [
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_bootgrid_table.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt"
+ ],
+ "own": [
+  "src/etc/cron.d/linkhealth",
+  "src/opnsense/scripts/linkhealth/linkhealth.py",
+  "src/opnsense/scripts/linkhealth/alerts.py",
+  "src/opnsense/scripts/linkhealth/collector.py",
+  "src/opnsense/scripts/linkhealth/thresholds.json"
+ ],
+ "models": ["OPNsense\\LinkHealth\\LinkHealth"]
+}
