@@ -18,6 +18,11 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.11
+
+* Self-check at boot and after updates, and a safe mode for the alert
+  mails
+
 1.0.10
 
 * Every XGS model has an entry of its own, taken from os-xgs-npu's table
