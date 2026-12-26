@@ -660,6 +660,34 @@ Tested by `tools/test-self-update.py`, which the checks run - releases made and 
 throwaway keys: what is taken and refused, and what an update installs - and on an XGS 3300 through the
 *Plugins* tab, with seven other plugins: [the plugins' signed releases, measured](https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/measurements/signed-plugin-releases-2026-11-07.md).
 
+<!-- selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json -->
+
+## Self-check
+
+At boot, after every update of OPNsense and after every install or update of the plugin, Link Health looks at
+what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
+templates its `contract.json` names, and what its own checks read (`configctl linkhealth selfcheck` runs it by
+hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
+and the traffic go on - and OPNsense's status, the bell in its header, names it, where it is in use, until a
+later check passes again: within the hour, at the next boot or after the next update. Each part in use that is
+switched off is an error line in the system log under `linkhealth`, which os-xgs-npu's problem reporter sends,
+keeps or leaves as its owner chose.
+
+| Part | Switched off | What it looks at |
+|---|---|---|
+| Alert mails | No alert, recovery or test mail is sent. The sweeps, the verdicts, the page and the node_exporter file go on. Back on, a port still in fault is mailed, and the recovery of one whose fault was mailed before; one that failed and recovered in between is not. | OPNsense's Monit settings, whose mail server, port, encryption and login the mail goes out with, still where and as the alerts read them: Monit's model at OPNsense/monit, its general section with the mailserver, port, username, password and ssl fields, ssl a yes or no. |
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is, on or off,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
+
+The self-checks of all the plugins installed look one after another, never all at once. The record of the
+last one is `/var/db/os-linkhealth/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
+behaves with real traffic.
+
+<!-- selfcheck: end -->
+
 ## License
 
 BSD 2-Clause, the same as OPNsense, and the same header as the rest of my plugins.

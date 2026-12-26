@@ -13,6 +13,19 @@
 # stays in /var/db/linkhealth, so a reinstall keeps the per-port history and the
 # counter baseline instead of spending its first window measuring nothing.
 
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py): a run still going stopped, and its hooks, its hourly look and its line in
+# OPNsense's status removed by their own names. The bracket keeps the pattern from matching a shell that
+# carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[l]inkhealth/selfcheck' 2> /dev/null || true
+rm -f /usr/local/etc/rc.syshook.d/start/50-linkhealth-selfcheck \
+    /usr/local/etc/rc.syshook.d/update/50-linkhealth-selfcheck \
+    /usr/local/etc/cron.d/linkhealth-selfcheck \
+    /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/LinkHealthSelfCheckStatus.php
+# selfcheck: end
+# its record too, so that a later install looks for itself and holds nothing off from before
+rm -rf /var/db/os-linkhealth
+
 # the cron entry of the daily self-update an install before 2026-10-20 had, so that it cannot
 # reinstall half way through this
 rm -f /usr/local/etc/cron.d/linkhealth-update
