@@ -18,6 +18,23 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.11
+
+* A self-check at boot, after every update of OPNsense or of the plugin,
+  and every hour while something is off. Where an update changes the
+  mail settings of OPNsense's Monit, which the alerts use, the alert
+  mails alone are switched off, the log and OPNsense's status say why,
+  and the first look that passes switches them on again. The sweeps, the
+  page and the node_exporter file go on
+* Back on, a port still in fault is mailed, and so is the recovery of
+  one whose fault was mailed before
+* The page's note on how a front view was confirmed says that the
+  interface names were set on the reference machine
+* What the self-check cannot look at for a while, as in the middle of an
+  update, switches nothing off; after three hours of that it has failed
+* Comments only: how a release is signed, said in the code's own terms
+  in self-update.py
+
 1.0.10
 
 * Every XGS model has an entry of its own, taken from os-xgs-npu's table
@@ -40,7 +57,7 @@ Plugin Changelog
 
 1.0.8
 
-* an update installed only as its owner signed it: the release's
+* an update installed only as signed: the release's
   manifest checked with the release key this plugin carries, and the
   archive's SHA-256 and size the signed ones
 * the latest release's signature read by the tag its manifest names,
