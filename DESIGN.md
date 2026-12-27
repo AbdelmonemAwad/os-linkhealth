@@ -182,7 +182,7 @@ Evaluated per port, per window. `frames` = frames received in the window.
 |---|---|---|
 | `down` | link not active | "link is down" |
 | `disabled` | administratively down | "port is disabled" |
-| `idle` | `frames < min_frames` (default 1000) | "not enough traffic to judge" — **never green, never red** |
+| `idle` | `frames < min_frames` (default 1000) and fewer than 3 flaps | "not enough traffic to judge" — **never green, never red** |
 | `ok` | error rate 0 and no other rule fires | "clean" |
 | `watch` | rate ≥ 10 ppm | "a few frames are being corrupted (N ppm)" |
 | `warn` | rate ≥ 100 ppm, or a downshift, or ≥ 3 flaps in an hour | "PortA3 is negotiating 100M on a 1G link" |
@@ -190,6 +190,15 @@ Evaluated per port, per window. `frames` = frames received in the window.
 
 A dark port is never a fault. A firewall with eighteen sockets has most of them empty by design,
 and a tool that painted them red would be turned off within a day.
+
+A flap is one loss of the link with its return. In the status document `flaps.losses` is that
+number, the one the two rules above count; `flaps.count` is the link's changes, each loss and each
+return, which is what the port's own panel lists.
+
+`min_frames` is there for the rates alone. The flaps are judged whatever the window holds. A
+downshift is said whatever it holds, and warns only once the port carries enough to be judged: on a
+quiet one it is more often a slow device than a broken pair. `window.rated` says whether
+`window.error_ppm` was worked out or is only the zero of a port with too few frames.
 
 The real fault measured 38,100 ppm; a clean port measured 0 (**V**). The thresholds sit far below
 the former and well above counter noise.
@@ -278,13 +287,13 @@ verbatim. Every consumer — GUI, widget, alerting, exporter — reads this and 
     "link": {"state": "active", "media": "10Gbase-SR", "duplex": "full",
              "speed_mbps": 10000, "max_speed_mbps": 10000, "downshift": false},
     "window": {"rx_frames": 51092, "tx_frames": 50004, "rx_bytes": 0, "tx_bytes": 0,
-               "rx_errors": 0, "tx_errors": 0, "error_ppm": 0},
+               "rx_errors": 0, "tx_errors": 0, "error_ppm": 0, "rated": true},
     "counters": {"crc_errs": 0, "byte_errs": 0, "ill_errs": 0},
     "optics": {"present": true, "type": "10G Base-SR (LC)", "vendor": "FINISAR CORP.",
                "pn": "FTLX8571D3BCL-FC", "sn": "ABC1234", "date": "2018-08-07",
                "temp_c": 53.8, "vcc_v": 3.30, "rx_dbm": -2.70, "tx_bias_ma": 7.91,
                "alarm": false, "warning": false},
-    "flaps": {"window_seconds": 3600, "count": 0, "last": null},
+    "flaps": {"window_seconds": 3600, "count": 0, "losses": 0, "last": null},
     "verdict": {"state": "ok", "since": 1790054400,
                 "reasons": [{"code": "clean", "severity": "info", "text": "clean"}]},
     "last_test": {"when": 1790050000, "target": "192.168.1.10", "frames": 50000,
@@ -310,16 +319,16 @@ reboot is detected even when counters climb past their old values), `status.json
   transport: its alerts are plain text truncated at 512 bytes with a 120 s cycle and no per-port
   cooldown. An optional `check program` script ships for people who want Monit to watch too, default
   off, because running both mails every fault twice.
-- Anti-storm: a state must persist for two consecutive windows before it alerts; one mail per port
-  per cooldown (default 6 h); a recovery mail when a port returns to `ok`; and the first window
-  after a reboot only establishes the baseline and never alerts.
+- Anti-storm: a fault must persist for two consecutive windows before it alerts, `warn` and `fail` by
+  turns counting as one; one mail per port per cooldown (default 6 h); a recovery mail when a port
+  returns to `ok`; and the first window after a reboot only establishes the baseline and never alerts.
 - Writes are throttled: `status.json` is rewritten each cycle (a few KB), history is appended at
   most every 5 minutes. The reference machine's SSD has 31% of its write endurance consumed (**V**),
   so this plugin has no business writing megabytes a day.
 
 ## 8. On-demand load test
 
-A port with no traffic yields no verdict, so the GUI offers "test now": flood ICMP at a chosen
+A port with no traffic yields no error rate, so the GUI offers "test now": flood ICMP at a chosen
 neighbour with jumbo payloads, then diff the counters — the same method that proved both the fault
 and the fix on the reference machine (**V**). Rules: one test at a time, enforced by a lock held by
 the **worker** (not the starter, whose lock dies with it); a hard cap on count and duration; the

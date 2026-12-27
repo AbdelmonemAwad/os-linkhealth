@@ -200,29 +200,39 @@ The loss number never decides the verdict by itself.
 ## And a few smaller ones
 
 - **A quiet port is judged slowly, not never.** A window carrying fewer than 1000 received frames
-  (the default) is not thrown away — it is added to the one before it, and the verdict waits until
+  (the default) is not thrown away — it is added to the one before it, and the error rate waits until
   there are enough frames to mean something. Until then the state is `idle`, deliberately neither
   green nor red, and the page says how far along the count is. After an hour of that the port is
   judged on whatever it did see and says how little that was. A port that carries almost nothing
   at all never reaches a rate worth trusting whatever you do, which is what the load test is for.
+- **The flaps of a quiet port are judged at once**, because they are not counted in frames. Its
+  speed is said at once as well, but it is no warning before the port carries enough to be judged. A
+  device that is itself slower than the port — a printer at 100 Mbit/s, or a PC that keeps its link
+  at 100 Mbit/s while it sleeps — looks from this side like a broken pair, and most of them are
+  quiet. On a port that does carry enough it is a warning and a mail. Where it is meant to be so,
+  clear *Watched* in that port's entry on the Settings tab.
 - **Counters from before the plugin started are ignored.** Everything is judged on the change
   over one window, so a port that accumulated errors months ago reads clean today. That is
   intentional: one port on the reference machine has carried 5,945 input errors since boot while
   being perfectly clean for hours (measured here).
-- **The first window after a reboot judges nothing.** The counters start again from zero, so
+- **The first window after a reboot has no error rate.** The counters start again from zero, so
   there is nothing to subtract from; the page says so in words and no mail goes out. The same
   applies to any counter that comes back lower than it was, which means it wrapped or was reset:
   that window is thrown away rather than reported as a spike.
 - **Flaps are counted from the system log**, because the kernel announces every link transition
   there with a time of day. If those messages are filtered out of the log, or the port has been
   flapping for longer than the log goes back, the flap count is only as complete as the log is.
+  One loss of the link with its return is one flap. A loss that began before the hour, or before
+  the log does, is counted by its return, and lines less than five seconds after the last one
+  counted belong to the same event, because reseating one cable writes several of them.
   The drivers' own `local_faults` / `remote_faults` are not used for this, for the reason in the
   next bullet.
 - **A boot is not a flap.** Every boot takes each port down and up while its driver attaches,
   and some drivers do it twice; a transition the kernel stamps within 180 seconds of its own boot
   is the boot's and is not counted. Measured 2026-10-21: an XGS 136 rebooted six times in an
   hour read "failing, the link went down and came back 18 times" on a port whose link never left
-  outside those boots; counted this way, once. A link that really drops in the first three
+  outside those boots; counted this way, once. A link the boot took down is no loss either when it
+  returns after those 180 seconds. A link that really drops in the first three
   minutes after a boot is missed by the count - its frames are still judged.
 - **`local_faults` and `remote_faults` are not error counters.** They count link transitions,
   administrative ones included: the two healthy 10G ports on the reference machine carry 997 and

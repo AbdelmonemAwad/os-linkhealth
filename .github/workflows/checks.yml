@@ -57,6 +57,23 @@ jobs:
       - name: Groups, join and drawing
         run: python3 tools/test-faceplate.py
 
+  link:
+    name: losses of a link, and quiet ports
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # A loss and its return are one flap: the lines measured on an XGS 3300, a reseat, a port that
+      # stays down, a loss older than the hour and a boot, each in a log the test writes.
+      - name: Losses counted, and what the verdict and the mail say of them
+        run: python3 tools/test-flaps.py
+
+      # A port with too few frames for an error rate is judged by its speed and its losses all the same:
+      # the whole sweep, look by look, and the mails it sends; the rates the page prints in node (the
+      # runner's).
+      - name: A quiet port, from the sweep to the mail and the page
+        run: python3 tools/test-quiet-port.py
+
   syntax:
     name: syntax
     runs-on: ubuntu-latest

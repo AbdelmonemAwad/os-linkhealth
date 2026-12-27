@@ -121,7 +121,7 @@ frames, over that window alone.
 | --- | --- | --- |
 | `down` | the link is not active | "no cable, or nothing answering at the other end" |
 | `disabled` | the port is administratively down | "port is switched off in the configuration" |
-| `idle` | the first window for the port, or it is still gathering frames towards `min_frames` (default 1000), or an hour of gathering did not reach it | "measuring: 84 of 1,000 frames so far, over 3 min" |
+| `idle` | the first window for the port, or it is still gathering frames towards `min_frames` (default 1000), or an hour of gathering did not reach it — and there are fewer than 3 flaps in an hour | "measuring: 84 of 1,000 frames so far, over 3 min" |
 | `ok` | no rule fired | "clean — 51,092 frames, no errors" |
 | `watch` | 10 ppm or more | "a few frames are being corrupted (14 per million)" |
 | `warn` | 100 ppm or more, **or** a downshift, **or** collisions on a full-duplex link, **or** 3 or more flaps in an hour | "negotiated 100 Mbit/s where the port supports 1 Gbit/s — usually a broken pair in the cable" |
@@ -131,7 +131,7 @@ frames, over that window alone.
 has not been proved bad, and saying otherwise is the fastest way to make the page worthless. That
 is what the load test is for.
 
-A small window is not thrown away, though — it is added to the one before it, and the verdict
+A small window is not thrown away, though — it is added to the one before it, and the error rate
 waits until there are enough frames to mean something. This machine has gigabit ports carrying a
 couple of hundred frames a minute, because nearly everything goes over the 10G link, and judged
 one minute at a time they would read "not enough traffic" for ever and never be judged at all. So
@@ -140,11 +140,19 @@ is judged more slowly rather than not at all. After an hour of gathering
 (`max_accumulate_seconds`) the port is judged on whatever it did see, and the page says how little
 that was.
 
+Only the error rate waits like that. The flaps are not counted in frames, so they are judged at
+every look, however little the port carries: four flaps in an hour are a warning, and a mail, on a
+port with twelve frames a minute as on a busy one. A speed below the port's own is said at every
+look too, but it is no warning by itself while the port is that quiet: it is more often a slow
+device than a broken pair, and a port that carries next to nothing loses nothing by it.
+
 A port whose link goes away is `down`, not `fail`. It may well be somebody unplugging a laptop, a
 switch rebooting, or an ISP doing whatever ISPs do at four in the morning, and a firewall that
 mails about every dark port teaches you to delete its mail unread. A link that keeps going away
 *is* judged — that is the flap rule above — and the frames that did arrive are judged whatever the
-link does afterwards.
+link does afterwards. A flap is one loss of the link with its return: four losses in an hour are
+four flaps, and a cable reseated in one second is one, however many lines the kernel writes about
+it.
 
 The thresholds sit far below the real fault (38,100 ppm) and well above counter noise: a clean
 port on the reference machine measures exactly 0 (measured here).
@@ -277,7 +285,7 @@ Opening a port shows what that port actually has, and nothing it does not:
   then temperature, voltage, receive power, transmit bias, and transmit power on the modules that
   report it — the Finisar module in the reference machine reports bias but no transmit power
   (measured here), which is ordinary and not a fault;
-- link flaps counted over the last hour;
+- the link's changes over the last hour, each loss and each return with its time;
 - which neighbours are reachable through that port, taken from the bridge's MAC address table
   rather than from the ARP table — on a bridged firewall every host appears to be "on bridge0",
   and the per-port truth lives only in the bridge table (measured here);
@@ -354,7 +362,7 @@ button — `ls /dev/led` on your own firewall is the whole answer, and
 
 ## The load test
 
-A port with no traffic yields no verdict, so the page offers "test now". It floods ICMP at a
+A port with no traffic yields no error rate, so the page offers "test now". It floods ICMP at a
 neighbour of your choosing with jumbo payloads and then diffs the counters — the same method that
 proved both the fault and the fix on the reference machine (measured here).
 
@@ -376,14 +384,15 @@ watch as well; it is **off by default**, because running both mails every fault 
 
 What keeps the mailbox usable:
 
-- only `warn` and `fail` are mailed at all — a dark port, a disabled port and a port too quiet to
-  judge are shown on the page and never put in your inbox;
-- a state has to persist for **two consecutive windows** before it alerts, so one noisy minute is
+- only `warn` and `fail` are mailed at all — a dark port, a disabled port and an `idle` one are
+  shown on the page and never put in your inbox;
+- a fault has to persist for **two consecutive windows** before it alerts, so one noisy minute is
   not a mail;
 - **one mail per port per cooldown** (6 hours by default), except that a port getting worse —
   `warn` to `fail` — is mailed immediately rather than waiting the cooldown out;
 - a **recovery mail** when a port is clean again, or when it goes so quiet that it can no longer
-  be judged, because either way the fault you were told about is no longer being measured;
+  be judged, because either way the fault you were told about is no longer being measured. A port
+  that keeps losing its link has not recovered while the link is away again;
 - the **first window after a reboot only establishes the baseline** and never alerts. A reboot is
   detected from `kern.boottime`, so counters that climb past their previous values after a restart
   do not look like an error storm.
