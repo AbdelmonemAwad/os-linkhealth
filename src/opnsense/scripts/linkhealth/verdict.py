@@ -49,9 +49,11 @@
          verdict: during a genuine fault that corrupted 3.81% of frames, both
          modules reported every value inside its own limits with no flag set.
 
-    A port carrying too little traffic gets no verdict at all. A rate computed
-    from a handful of frames is not a measurement, and a green tick on a port
-    nobody is using is a lie that costs somebody an afternoon.
+    A port carrying too little traffic gets no error rate and no green tick. A
+    rate computed from a handful of frames is not a measurement, and a green
+    tick on a port nobody is using is a lie that costs somebody an afternoon.
+    Check 4 needs no frames, so it is made whatever the port carried. So is
+    check 2, but what it finds on such a port is said and is no warning.
 """
 
 ORDER = {'ok': 0, 'idle': 0, 'down': 0, 'disabled': 0, 'info': 0, 'watch': 1, 'warn': 2, 'fail': 3}
@@ -99,6 +101,65 @@ def _optics_limits(port, thresholds):
     return table['default']
 
 
+def _downshift(link):
+    """Negotiated below what the port can do."""
+    if not link['downshift']:
+        return []
+    return [_reason(
+        'downshift', 'warn',
+        'negotiated %s where the port supports %s - usually a broken pair in the cable'
+        % (_speed(link['speed_mbps']), _speed(link['max_speed_mbps'])),
+        speed=link['speed_mbps'], max_speed=link['max_speed_mbps'])]
+
+
+def _flapping(flap, thresholds):
+    """The link coming and going."""
+    # The losses, not the transitions: "went down and came back" is one of each.
+    count = (flap or {}).get('losses', 0)
+    if count >= thresholds['flaps']['fail']:
+        code, severity = 'flapping_fail', 'fail'
+    elif count >= thresholds['flaps']['warn']:
+        code, severity = 'flapping_warn', 'warn'
+    else:
+        return []
+    return [_reason(code, severity,
+                    'the link went down and came back %d times in the last hour' % count, count=count)]
+
+
+def _no_link():
+    return {'state': 'down', 'reasons': [
+        _reason('down', 'info', 'no cable, or nothing answering at the other end')]}
+
+
+def unrated(port, flap, thresholds, why):
+    """The verdict on a port that has not carried enough frames for an error rate.
+
+    `why` is the sentence that says so. The minimum of frames is there to keep
+    a rate honest, and the losses of the link are no rate, so they are judged
+    here as judge() judges them. A port without them is idle.
+
+    A speed below the port's own is said, and warns of nothing by itself. Quiet
+    ports are where the slow devices are - a printer, a PC that is asleep - and
+    each would be a warning and a mail every six hours for a port that carries
+    too little to lose anything by it.
+
+    A port that is switched off or has no link is not warned about. One whose
+    link keeps going away is down while it is away, as judge() has it, and not
+    idle: the alerts take two idle looks for a recovery, and a loss that lasts
+    two minutes is none.
+    """
+    link = port['link']
+    state, reasons = 'idle', []
+    if link['admin_up']:
+        flapping = _flapping(flap, thresholds)
+        if flapping and link['state'] != 'active':
+            return _no_link()
+        if flapping:
+            state = _worst(flapping)
+        reasons = _downshift(link) + flapping
+    return {'state': state, 'reasons': reasons + [why]}
+
+
 def judge(port, deltas, usable, flap, thresholds, window_seconds):
     """Everything the plugin has to say about one port, this window."""
     link = port['link']
@@ -109,8 +170,7 @@ def judge(port, deltas, usable, flap, thresholds, window_seconds):
             _reason('disabled', 'info', 'port is switched off in the configuration')]}
 
     if link['state'] != 'active':
-        return {'state': 'down', 'reasons': [
-            _reason('down', 'info', 'no cable, or nothing answering at the other end')]}
+        return _no_link()
 
     # ---- how much did we see, and how much of it was broken ----------------
     frames = deltas.get('_rx_frames')
@@ -139,14 +199,14 @@ def judge(port, deltas, usable, flap, thresholds, window_seconds):
     errors = cable_errors if 'COUNTERS' in port['caps'] and named else aggregate_errors
 
     if not usable:
-        return {'state': 'idle', 'reasons': [
-            _reason('baseline', 'info', 'first look at this port - measuring from here')]}
+        return unrated(port, flap, thresholds, _reason(
+            'baseline', 'info', 'first look at this port - measuring from here'))
 
     if frames < thresholds['min_frames']:
-        return {'state': 'idle', 'frames': frames, 'reasons': [
-            _reason('quiet', 'info',
-                    'only %d frames in this window - not enough traffic to judge' % frames,
-                    frames=frames)]}
+        return dict(unrated(port, flap, thresholds, _reason(
+            'quiet', 'info',
+            'only %d frames in this window - not enough traffic to judge' % frames,
+            frames=frames)), frames=frames)
 
     ppm = int(round(errors * 1000000.0 / frames)) if frames else 0
     limits = thresholds['error_ppm']
@@ -168,12 +228,7 @@ def judge(port, deltas, usable, flap, thresholds, window_seconds):
             ppm=ppm, causes=named))
 
     # ---- negotiated below what the port can do -----------------------------
-    if link['downshift']:
-        reasons.append(_reason(
-            'downshift', 'warn',
-            'negotiated %s where the port supports %s - usually a broken pair in the cable'
-            % (_speed(link['speed_mbps']), _speed(link['max_speed_mbps'])),
-            speed=link['speed_mbps'], max_speed=link['max_speed_mbps']))
+    reasons.extend(_downshift(link))
 
     # ---- collisions on a full-duplex link ----------------------------------
     if duplex_errors and link.get('duplex') == 'full':
@@ -186,15 +241,7 @@ def judge(port, deltas, usable, flap, thresholds, window_seconds):
             collisions=duplex_errors, ppm=duplex_ppm))
 
     # ---- the link coming and going -----------------------------------------
-    count = (flap or {}).get('count', 0)
-    if count >= thresholds['flaps']['fail']:
-        reasons.append(_reason(
-            'flapping_fail', 'fail',
-            'the link went down and came back %d times in the last hour' % count, count=count))
-    elif count >= thresholds['flaps']['warn']:
-        reasons.append(_reason(
-            'flapping_warn', 'warn',
-            'the link went down and came back %d times in the last hour' % count, count=count))
+    reasons.extend(_flapping(flap, thresholds))
 
     reasons.extend(optics_advice(port, thresholds))
 

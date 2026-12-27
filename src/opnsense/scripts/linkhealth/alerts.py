@@ -49,8 +49,8 @@
 
     Four rules keep a bad cable from becoming a bad mailbox:
 
-      * a state must hold for two consecutive windows before anything is sent,
-        so a single odd sample says nothing;
+      * a fault, or the end of one, must hold for two consecutive windows
+        before anything is sent, so a single odd sample says nothing;
       * one mail per port per cooldown, six hours by default;
       * a port that recovers gets exactly one message saying so;
       * the first window after a reboot only establishes the baseline - the
@@ -94,6 +94,7 @@ from email.utils import formataddr, formatdate, make_msgid
 CONFIG = '/conf/config.xml'
 RTL_LANGUAGES = ('ar', 'fa', 'he', 'ur')
 ALERTING_STATES = ('warn', 'fail')
+CLEAN_STATES = ('ok', 'idle')
 
 # The GUI's own catalogues, by the name gettext knows them. Nothing is
 # installed for en_US - the msgid is already English - so a missing directory
@@ -396,6 +397,11 @@ def send(settings, recipients, subject, body_html, body_text):
         server.sendmail(settings['sender'], recipients, message.as_string())
 
 
+def _kind(state):
+    """At fault or not, whichever of its two words says so; any other state is a kind of its own."""
+    return 'fault' if state in ALERTING_STATES else 'clean' if state in CLEAN_STATES else state
+
+
 def decide(status, previous, options, now=None):
     """Which ports deserve a message this time.
 
@@ -413,17 +419,24 @@ def decide(status, previous, options, now=None):
         state = port['verdict']['state']
         seen = memory.get(key) or {}
         streak = seen.get('streak', 0) + 1 if seen.get('state') == state else 1
+        # A quiet port has an error rate only in the look that completes its
+        # frames. Under a failing cable it can be warn and fail by turns, for its
+        # losses and for its rate, and idle and ok by turns once that is mended:
+        # one fault and one end of it, though no two looks have the same state.
+        spell = seen.get('spell', seen.get('streak', 0)) + 1 if _kind(seen.get('state')) == _kind(state) else 1
 
         entry = {
             'state': state,
             'streak': streak,
+            'spell': spell,
             'last_seen': now,
             'alerted_state': seen.get('alerted_state'),
             'alerted_at': seen.get('alerted_at'),
         }
 
-        if state in ALERTING_STATES and streak >= needed:
-            escalated = entry['alerted_state'] and ORDER(state) > ORDER(entry['alerted_state'])
+        if state in ALERTING_STATES and spell >= needed:
+            # one look that is worse than what was mailed is a single odd sample too
+            escalated = entry['alerted_state'] and streak >= needed and ORDER(state) > ORDER(entry['alerted_state'])
             quiet_for = now - (entry['alerted_at'] or 0)
             if entry['alerted_state'] != state and (escalated or quiet_for >= cooldown or not entry['alerted_at']):
                 faults.append(port)
@@ -432,7 +445,7 @@ def decide(status, previous, options, now=None):
             elif entry['alerted_state'] == state and quiet_for >= cooldown:
                 faults.append(port)
                 entry['alerted_at'] = now
-        elif state in ('ok', 'idle') and entry['alerted_state'] in ALERTING_STATES and streak >= needed:
+        elif state in CLEAN_STATES and entry['alerted_state'] in ALERTING_STATES and spell >= needed:
             if options.get('send_recovery', True):
                 recoveries.append(port)
             entry['alerted_state'] = None

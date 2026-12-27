@@ -152,8 +152,8 @@ def settings(thresholds, root=None):
                     pass
 
         # One knob in the GUI, two thresholds underneath: the settings page
-        # asks how many link changes are too many, and a link that is doing it
-        # three times as often as that is past warning about.
+        # asks how many losses of a link are too many, and a link that is doing
+        # it three times as often as that is past warning about.
         raw = text('flap_threshold')
         if raw is not None:
             try:
@@ -259,13 +259,14 @@ def sweep(now=None, quiet=False):
             gathered_ports[device] = state.reset_accumulator_entry(now)
         else:
             # Not enough yet, and honest about it: this is a port still being
-            # measured, not a port that has been found healthy.
-            judgement = {'state': 'idle', 'reasons': [{
+            # measured, not a port that has been found healthy. What is no
+            # rate - its speed, the losses of its link - does not wait.
+            judgement = verdicts.unrated(port, events.get(device), thresholds, {
                 'code': 'gathering', 'severity': 'info',
                 'text': 'measuring: %s of %s frames so far, over %d min'
                         % (f'{total_frames:,}', f"{thresholds['min_frames']:,}", max(1, age // 60)),
                 'params': {'frames': total_frames, 'needed': thresholds['min_frames'],
-                           'seconds': age}}]}
+                           'seconds': age}})
             gathered_ports[device] = entry
         frames = judged.get('_rx_frames', 0)
         errors = judgement.get('errors', 0)
@@ -296,6 +297,8 @@ def sweep(now=None, quiet=False):
                 'rx_frames': frames,
                 'rx_errors': errors,
                 'error_ppm': judgement.get('ppm', 0),
+                # whether that rate is one: the 0 of a port with too few frames is not
+                'rated': 'ppm' in judgement,
                 'ready': ready,
                 'counters': {name: value for name, value in (entry.get('counters') or {}).items()
                              if value and not name.startswith(('_', 'totals_'))},
@@ -308,7 +311,7 @@ def sweep(now=None, quiet=False):
             },
             'counter_meta': port['counter_meta'],
             'optics': port['optics'],
-            'flaps': events.get(device, {'count': 0, 'last': None, 'events': []}),
+            'flaps': events.get(device, {'count': 0, 'losses': 0, 'last': None, 'events': []}),
             'verdict': judgement,
             'last_test': loadtest.last_result(device),
         })
@@ -432,6 +435,7 @@ def faceplate():
                 'name': port.get('name') if port else '',
                 'state': port['verdict']['state'] if port else 'absent',
                 'error_ppm': (port.get('window') or {}).get('error_ppm', 0) if port else 0,
+                'rated': (port.get('window') or {}).get('rated', True) if port else False,
                 'speed_mbps': (port.get('link') or {}).get('speed_mbps', 0) if port else 0,
                 'serves': port.get('serves', []) if port else [],
                 'can_identify': bool(port and 'IDENTIFY_LED' in port.get('caps', [])),
@@ -469,6 +473,7 @@ def faceplate():
                 'name': port.get('name') if port else '',
                 'state': port['verdict']['state'] if port else 'absent',
                 'error_ppm': (port.get('window') or {}).get('error_ppm', 0) if port else 0,
+                'rated': (port.get('window') or {}).get('rated', True) if port else False,
                 'speed_mbps': (port.get('link') or {}).get('speed_mbps', 0) if port else 0,
                 'serves': port.get('serves', []) if port else [],
                 'can_identify': bool(port and 'IDENTIFY_LED' in port.get('caps', [])),

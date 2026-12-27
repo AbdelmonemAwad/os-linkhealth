@@ -627,15 +627,16 @@
             },
             rate: function (column, row) {
                 const state = row.verdict_state;
-                /* A port that carried almost nothing has no rate worth printing. A green zero here
-                   would claim a clean cable that nothing has actually put under load. */
-                if (state === 'idle') {
-                    return '<span class="lh-muted">' + "{{ lang._('not enough traffic') }}" + '</span>';
-                }
+                const window_stats = row.window || {};
                 if (state === 'down' || state === 'disabled') {
                     return '<span class="lh-muted">&mdash;</span>';
                 }
-                const window_stats = row.window || {};
+                /* A port that carried almost nothing has no rate worth printing. A green zero here
+                   would claim a clean cable that nothing has actually put under load. Such a port
+                   can be a warning all the same, by its speed or by the losses of its link. */
+                if (state === 'idle' || window_stats.rated === false) {
+                    return '<span class="lh-muted">' + "{{ lang._('not enough traffic') }}" + '</span>';
+                }
                 let colour = 'text-success';
                 if (state === 'fail') {
                     colour = 'text-danger';
@@ -1089,10 +1090,10 @@
             const window_stats = port.window || {};
             const state = (port.verdict || {}).state;
             let rate;
-            if (state === 'idle') {
-                rate = '<span class="lh-muted">' + "{{ lang._('not enough traffic to judge') }}" + '</span>';
-            } else if (state === 'down' || state === 'disabled') {
+            if (state === 'down' || state === 'disabled') {
                 rate = '<span class="lh-muted">&mdash;</span>';
+            } else if (state === 'idle' || window_stats.rated === false) {
+                rate = '<span class="lh-muted">' + "{{ lang._('not enough traffic to judge') }}" + '</span>';
             } else {
                 rate = tech(format_rate(window_stats.error_ppm));
             }
@@ -1818,13 +1819,13 @@
            that nothing has put under load. */
         function socket_rate(item) {
             const state = faceplate_state(item);
-            /* A whole sentence rather than a number, because the answer for a quiet port is not
-               a rate at all and "error rate not enough traffic" is not a sentence. */
-            if (state === 'idle') {
-                return "{{ lang._('not enough traffic to judge') }}";
-            }
             if (state === 'down' || state === 'disabled' || state === 'absent') {
                 return '';
+            }
+            /* A whole sentence rather than a number, because the answer for a quiet port is not
+               a rate at all and "error rate not enough traffic" is not a sentence. */
+            if (state === 'idle' || item.rated === false) {
+                return "{{ lang._('not enough traffic to judge') }}";
             }
             return "{{ lang._('error rate {rate}') }}".replace('{rate}', format_rate(item.error_ppm));
         }

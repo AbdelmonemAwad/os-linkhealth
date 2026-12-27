@@ -45,6 +45,14 @@
     produced five kernel lines inside the same second, which is one event to a
     human, so events closer together than the debounce interval are collapsed.
 
+    A loss and its return are one flap. A link that stays away for longer than
+    the debounce writes a transition as it goes and another as it comes back:
+    on 2026-12-25 four losses on an XGS 3300 read "the link went down and came
+    back 8 times". So both are given. The transitions are what the port's own
+    panel lists; the losses are what the verdict counts. A DOWN is a loss, the
+    UP after it is its return, and an UP whose DOWN was not counted - it is
+    older than the window, or the debounce took it - stands for that loss.
+
     The driver's own local_faults / remote_faults counters are NOT used for
     this. They increment on administrative up and down as well, so both healthy
     ports on the reference machine carry hundreds of them.
@@ -95,10 +103,18 @@ def _tail(path, limit):
 
 
 def recent(window_seconds, debounce_seconds, now=None):
-    """{interface: {'count': n, 'last': epoch, 'events': [epoch, ...]}}"""
+    """{interface: {'count': n, 'losses': n, 'last': epoch, 'events': [epoch, ...]}}
+
+    'count', 'last' and 'events' are the transitions: a loss is one and its
+    return another. 'losses' is how many times the link went away.
+    """
     now = now or datetime.datetime.now(datetime.timezone.utc).timestamp()
     cutoff = now - window_seconds
     seen = {}
+    losses = {}
+    # Ports whose last loss is accounted for, so that the next UP is its return.
+    # An UP the debounce drops leaves this as it is: the reseat is still going on.
+    away = {}
 
     for match in _LINE.finditer(_tail(LOG, MAX_BYTES)):
         try:
@@ -107,17 +123,23 @@ def recent(window_seconds, debounce_seconds, now=None):
             continue
         if when < cutoff:
             continue
+        name, down = match.group('if'), match.group('state') == 'DOWN'
         uptime = match.group('uptime')
         if uptime is not None and int(uptime) < BOOT_SECONDS:
+            away[name] = down  # a loss of the boot's returns as the boot's, however late
             continue  # the port coming up with its boot, not the link failing
-        entry = seen.setdefault(match.group('if'), [])
+        entry = seen.setdefault(name, [])
         if entry and when - entry[-1] < debounce_seconds:
             continue  # same reseat, not a second event
         entry.append(when)
+        if down or not away.get(name):
+            losses[name] = losses.get(name, 0) + 1
+        away[name] = down
 
     return {
         name: {
             'count': len(events),
+            'losses': losses.get(name, 0),
             'last': int(events[-1]) if events else None,
             'events': [int(value) for value in events[-20:]],
         }
