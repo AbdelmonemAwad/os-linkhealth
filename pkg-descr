@@ -18,6 +18,20 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.12
+
+* A loss of the link and its return count as one: a port that had lost
+  its link four times read "8 times in the last hour", and the warning
+  at three came with the second loss (#75). The port's own panel lists
+  each change as before
+* A port with next to no traffic is judged by the losses of its link
+  too, and mailed about: it read "no traffic" whatever its link did
+  (#76)
+* A speed below the port's own is said on a quiet port as well, and is
+  no warning there by itself: most devices that negotiate low on such a
+  port are slow ones, or asleep
+* A warning and a failure by turns are one fault for the mail
+
 1.0.11
 
 * A self-check at boot, after every update of OPNsense or of the plugin,
