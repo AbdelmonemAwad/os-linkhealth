@@ -18,6 +18,11 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.12
+
+* A link that keeps going away is counted once a loss, and said on a quiet
+  port too
+
 1.0.11
 
 * A self-check at boot, after every update of OPNsense or of the plugin,
