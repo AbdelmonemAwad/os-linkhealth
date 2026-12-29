@@ -8,8 +8,9 @@
     "class tells the verdict engine what a counter MEANS:",
     "  cable     - a physical problem with the link: CRC, alignment, symbol, illegal byte, runt,",
     "              jabber. These drive the verdict.",
-    "  aggregate - the driver's own sum of receive errors. Used only when no cable counter exists,",
-    "              never added on top of them, or every error would be counted twice.",
+    "  aggregate - the driver's own sum of receive errors. Used only where no cable counter moved,",
+    "              never added on top of them, or every error would be counted twice. One marked",
+    "              wire is no sum: it is the frames the PHY itself flagged as broken.",
     "  duplex    - collisions. On a modern full-duplex link these mean a duplex mismatch, which is",
     "              a cabling/negotiation fault worth reporting, so they are judged separately.",
     "  flap      - link transition counters. They also increment on administrative up/down, so a",
@@ -19,7 +20,11 @@
     "  ignore    - counted by the hardware, meaningless here. ix checksum_errs is the example: a",
     "              provably clean port on the reference machine carries 15,973 of them.",
     "",
-    "verified=true means the names were read from a live machine running that driver."
+    "total_holds_more says what the driver's total holds beside damage, read from its source. Such a",
+    "total is not used where the cable counters stood still: by it a good cable would be a bad one.",
+    "",
+    "verified=true means the names were read from a live machine running that driver. The others are",
+    "those of the driver's source in OPNsense 26.7.11."
   ],
   "families": {
     "e1000": {
@@ -33,6 +38,7 @@
       "tx_bytes": "good_octets_txd",
       "optics": false,
       "optics_reason": "this driver family implements no SIOCGI2C, so an SFP cage on it reports no module at all",
+      "total_holds_more": "the frames a busy host had no room for",
       "counters": {
         "crc_errs": {"class": "cable", "label": "CRC errors"},
         "alignment_errs": {"class": "cable", "label": "alignment errors"},
@@ -43,7 +49,7 @@
         "recv_fragmented": {"class": "cable", "label": "fragmented frames"},
         "recv_undersize": {"class": "cable", "label": "undersized frames"},
         "recv_oversize": {"class": "cable", "label": "oversized frames"},
-        "recv_errs": {"class": "aggregate", "label": "receive errors"},
+        "recv_errs": {"class": "aggregate", "label": "receive errors", "wire": true},
         "coll_ext_errs": {"class": "duplex", "label": "external collisions"},
         "late_coll": {"class": "duplex", "label": "late collisions"},
         "excess_coll": {"class": "duplex", "label": "excessive collisions"},
@@ -62,6 +68,7 @@
       "rx_bytes": "good_octets_rcvd",
       "tx_bytes": "good_octets_txd",
       "optics": true,
+      "total_holds_more": "the frames a busy host had no room for",
       "counters": {
         "crc_errs": {"class": "cable", "label": "CRC errors"},
         "byte_errs": {"class": "cable", "label": "illegal byte errors"},
@@ -84,19 +91,20 @@
       "verified": false,
       "source": "FreeBSD sys/dev/ixl - the counters hang off dev.ixl.N.mac.* rather than mac_stats",
       "stat_node": "mac",
-      "rx_frames": "good_pkts_rcvd",
-      "tx_frames": "good_pkts_txd",
+      "rx_frames": null,
+      "tx_frames": null,
       "optics": true,
+      "total_holds_more": "the frames whose IP, TCP or UDP checksum is wrong",
       "counters": {
-        "crc_errs": {"class": "cable", "label": "CRC errors"},
+        "crc_errors": {"class": "cable", "label": "CRC errors"},
         "illegal_bytes": {"class": "cable", "label": "illegal bytes"},
         "rx_length_errors": {"class": "cable", "label": "length errors"},
         "rx_jabber": {"class": "cable", "label": "jabber frames"},
         "rx_fragmented": {"class": "cable", "label": "fragmented frames"},
         "rx_undersize": {"class": "cable", "label": "undersized frames"},
-        "rx_oversize": {"class": "cable", "label": "oversized frames"},
+        "rx_oversized": {"class": "cable", "label": "oversized frames"},
         "rx_discards": {"class": "load", "label": "receive discards"},
-        "link_xon_rx": {"class": "ignore", "label": "flow control"}
+        "checksum_errors": {"class": "ignore", "label": "checksum errors"}
       }
     },
     "ice": {
@@ -104,17 +112,18 @@
       "verified": false,
       "source": "FreeBSD sys/dev/ice - counters live under dev.ice.N.hw.mac.*",
       "stat_node": "hw.mac",
-      "rx_frames": "rx_size_64",
-      "tx_frames": "tx_size_64",
+      "rx_frames": null,
+      "tx_frames": null,
       "optics": true,
+      "total_holds_more": "the link's local and remote faults, which every loss of the link counts",
       "counters": {
         "crc_errors": {"class": "cable", "label": "CRC errors"},
         "illegal_bytes": {"class": "cable", "label": "illegal bytes"},
-        "rx_len_errors": {"class": "cable", "label": "length errors"},
         "rx_jabber": {"class": "cable", "label": "jabber frames"},
-        "rx_fragments": {"class": "cable", "label": "fragmented frames"},
+        "rx_fragmented": {"class": "cable", "label": "fragmented frames"},
         "rx_undersize": {"class": "cable", "label": "undersized frames"},
-        "rx_oversize": {"class": "cable", "label": "oversized frames"},
+        "local_faults": {"class": "flap", "label": "local link faults"},
+        "remote_faults": {"class": "flap", "label": "remote link faults"},
         "rx_discards": {"class": "load", "label": "receive discards"}
       }
     },
@@ -141,48 +150,68 @@
       "verified": false,
       "source": "FreeBSD sys/dev/mlx5 - physical layer statistics under dev.mce.N.pstats.*",
       "stat_node": "pstats",
-      "rx_frames": "rx_packets_phy",
-      "tx_frames": "tx_packets_phy",
+      "rx_frames": "frames_rx",
+      "tx_frames": "frames_tx",
       "optics": true,
       "counters": {
-        "in_range_len_errors_phy": {"class": "cable", "label": "length errors"},
-        "symbol_err_phy": {"class": "cable", "label": "symbol errors"},
-        "check_seq_err_phy": {"class": "cable", "label": "sequence errors"},
-        "crc_err_phy": {"class": "cable", "label": "CRC errors"},
-        "unsupported_op_phy": {"class": "ignore", "label": "unsupported operations"}
+        "check_seq_err": {"class": "cable", "label": "CRC errors"},
+        "alignment_err": {"class": "cable", "label": "alignment errors"},
+        "in_range_len_errors": {"class": "cable", "label": "length errors"},
+        "symbol_err": {"class": "cable", "label": "symbol errors"},
+        "unsupported_op_rx": {"class": "ignore", "label": "unsupported operations"}
       }
     },
     "broadcom_nx": {
       "drivers": ["bnxt"],
       "verified": false,
-      "source": "FreeBSD sys/dev/bnxt - counters under dev.bnxt.N.hwstats.*",
-      "stat_node": "hwstats",
-      "rx_frames": "rx_ucast_pkts",
-      "tx_frames": "tx_ucast_pkts",
+      "source": "FreeBSD sys/dev/bnxt - the port's own counters under dev.bnxt.N.hwstats.port_stats.*. The total netstat shows holds none of them",
+      "stat_node": "hwstats.port_stats",
+      "rx_frames": "rx_total_frames",
+      "tx_frames": "tx_total_frames",
       "optics": true,
       "counters": {
-        "rx_error_pkts": {"class": "aggregate", "label": "receive errors"},
-        "rx_crc_err": {"class": "cable", "label": "CRC errors"},
-        "rx_align_err": {"class": "cable", "label": "alignment errors"},
-        "rx_runt_pkts": {"class": "cable", "label": "runt frames"},
+        "rx_fcs_err_frames": {"class": "cable", "label": "CRC errors"},
+        "rx_align_err_frames": {"class": "cable", "label": "alignment errors"},
+        "rx_runt_frames": {"class": "cable", "label": "runt frames"},
         "rx_jbr_frames": {"class": "cable", "label": "jabber frames"}
       }
     },
     "broadcom_bge": {
-      "drivers": ["bge", "bce"],
+      "drivers": ["bge"],
       "verified": false,
       "source": "FreeBSD sys/dev/bge - CamelCase names two levels deep under dev.bge.N.stats.rx.*",
       "stat_node": "stats.rx",
-      "rx_frames": "ucast_pkts",
+      "rx_frames": null,
       "tx_frames": null,
       "optics": false,
       "optics_reason": "no i2c transceiver access in this driver",
+      "total_holds_more": "the frames a busy host had no room for",
       "counters": {
         "FCSErrors": {"class": "cable", "label": "CRC errors"},
         "AlignmentErrors": {"class": "cable", "label": "alignment errors"},
         "FramesTooLong": {"class": "cable", "label": "oversized frames"},
+        "UndersizePkts": {"class": "cable", "label": "undersized frames"},
         "Fragments": {"class": "cable", "label": "fragmented frames"},
         "Jabbers": {"class": "cable", "label": "jabber frames"}
+      }
+    },
+    "broadcom_bce": {
+      "drivers": ["bce"],
+      "verified": false,
+      "source": "FreeBSD sys/dev/bce - directly under dev.bce.N",
+      "stat_node": "",
+      "rx_frames": null,
+      "tx_frames": null,
+      "optics": false,
+      "optics_reason": "no i2c transceiver access in this driver",
+      "total_holds_more": "the frames a busy host had no room for, and those its receive rules turned away",
+      "counters": {
+        "stat_Dot3StatsFCSErrors": {"class": "cable", "label": "CRC errors"},
+        "stat_Dot3StatsAlignmentErrors": {"class": "cable", "label": "alignment errors"},
+        "stat_EtherStatsOversizePkts": {"class": "cable", "label": "oversized frames"},
+        "stat_EtherStatsUndersizePkts": {"class": "cable", "label": "undersized frames"},
+        "stat_EtherStatsFragments": {"class": "cable", "label": "fragmented frames"},
+        "stat_EtherStatsJabbers": {"class": "cable", "label": "jabber frames"}
       }
     }
   },
@@ -195,7 +224,7 @@
     "drivers": ["vtnet", "vmx", "hn", "xn", "em_vf", "vgb"]
   },
   "virtual": {
-    "comment": "Not ports at all. Skipped entirely: a bridge or a lagg has no cable of its own, and judging it would double-count the members that do.",
-    "prefixes": ["bridge", "lagg", "vlan", "lo", "enc", "pflog", "pfsync", "tun", "tap", "gif", "gre", "epair", "ovpn", "ipsec", "wg", "wlan", "carp", "stf", "md"]
+    "comment": "Not ports at all. Skipped entirely: a bridge or a lagg has no cable of its own, and judging it would double-count the members that do. oxips, oxmgmt and mvmgmt are os-xgs-npu's own, for the inspection and for the link to the coprocessor: they have no socket, and stood among the ports as 'no cable'.",
+    "prefixes": ["oxips", "oxmgmt", "mvmgmt", "bridge", "lagg", "vlan", "lo", "enc", "pflog", "pfsync", "tun", "tap", "gif", "gre", "epair", "ovpn", "ipsec", "wg", "wlan", "carp", "stf", "md"]
   }
 }

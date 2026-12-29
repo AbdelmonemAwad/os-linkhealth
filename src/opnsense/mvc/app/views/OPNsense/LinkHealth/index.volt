@@ -962,9 +962,10 @@
            let go of again even when the firewall did not answer. */
         function reload_status(after) {
             ajaxGet('/api/linkhealth/service/status', {}, function (data, request_status) {
-                if (request_status !== 'success') {
-                    /* a request that did not come back is not an answer about the ports, so leave
-                       the measurement that is already on the screen where it is */
+                if (request_status !== 'success' || (data && data.status === 'failed')) {
+                    /* a request that did not come back is not an answer about the ports, and neither
+                       is one the collector's script gave nothing for, so leave the measurement that
+                       is already on the screen where it is */
                     $('#ports-summary').text("{{ lang._('The last measurement could not be read from the firewall.') }}");
                 } else if (!data || !Array.isArray(data.ports)) {
                     $('#grid-ports').bootgrid('clear');

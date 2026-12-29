@@ -60,6 +60,14 @@ def _escape(value):
     return str(value).replace('\\', '\\\\').replace('"', '\\"').replace('\n', ' ')
 
 
+def remove(directory=TEXTFILE_DIR):
+    """Take the file away once nothing writes it: node_exporter would serve its last numbers for ever."""
+    try:
+        os.unlink(os.path.join(directory, FILENAME))
+    except OSError:
+        pass
+
+
 def write(status, directory=TEXTFILE_DIR):
     """Write the metrics file, or do nothing at all if nobody is collecting."""
     if not os.path.isdir(directory):

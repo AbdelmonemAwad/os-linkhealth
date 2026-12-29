@@ -19,12 +19,44 @@ set -e
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 CONFIGPHP=/usr/local/opnsense/mvc/app/config/config.php
 
-# plugin files: src/ maps to /usr/local
-# The public keys a release must be signed with for self-update.py to install it (its
-# SIGNED RELEASES) are the set this tree holds and no other: the installed ones go first,
-# so a key the tree dropped goes with this install.
-rm -rf /usr/local/opnsense/scripts/linkhealth/release-keys
-cp -R "${HERE}/src/" /usr/local/
+# Everything that has to parse is checked first, in the tree about to be copied: a syntax error
+# must stop the install here, with what was installed before still there and running. php -l
+# writes the parse error to its own stdout, so it cannot simply be discarded - the install would
+# then stop without ever saying which file was wrong.
+for f in $(find "${HERE}/src" -name '*.php'); do
+    REPORT=$(php -l "$f" 2>&1) || { echo "${REPORT}"; exit 1; }
+done
+# the model, the form, the ACL, the menu and the widget metadata are all XML, read by the
+# GUI through the caches dropped below; one malformed file there takes the page with it
+for f in $(find "${HERE}/src" -name '*.xml'); do
+    python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])' "$f" ||
+        { echo "malformed XML: $f"; exit 1; }
+done
+# And one rule about the widget metadata that well-formed XML does not cover: a comment
+# inside <translations> reaches gettext() as a value, two of them reach it as an array,
+# and the TypeError empties every dashboard in the GUI with nothing in any log to say
+# which file did it. Checked here because this script is what puts the file in place.
+if [ -f "${HERE}/tools/check-widget-metadata.py" ]; then
+    python3 "${HERE}/tools/check-widget-metadata.py" "${HERE}" || exit 1
+fi
+# compiled into a directory of its own, removed after, not beside the tree's files
+PYC=$(mktemp -d "${TMPDIR:-/tmp}/os-linkhealth-check.XXXXXX")
+trap 'rm -rf "${PYC}"' EXIT
+for f in $(find "${HERE}/src" -name '*.py'); do
+    PYTHONPYCACHEPREFIX="${PYC}" python3 -m py_compile "$f"
+done
+rm -rf "${PYC}"
+trap - EXIT
+# the driver counter map and the chassis table are data the collector cannot start
+# without, and a broken one would otherwise only surface a minute later in the log
+for f in $(find "${HERE}/src/opnsense/scripts/linkhealth" -name '*.json'); do
+    python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$f" ||
+        { echo "malformed JSON: $f"; exit 1; }
+done
+
+# plugin files: src/ maps to /usr/local. copy-files.sh lays each of them down whole or not at all, and
+# leaves the release keys this tree holds and no other.
+sh "${HERE}/install/copy-files.sh" "${HERE}/src" /usr/local/ os-linkhealth
 chmod 644 /usr/local/opnsense/scripts/linkhealth/release-keys/*.pub
 
 # the collector runs from cron and the load test runs itself as a detached worker, so
@@ -45,43 +77,15 @@ chmod 644 /usr/local/opnsense/www/js/widgets/Metadata/LinkHealth.xml
 # reachable behind each port. install -d also repairs the mode on a second run.
 install -d -o root -g wheel -m 0750 /var/db/linkhealth
 
-# everything that has to parse is checked while only files have been touched: a syntax
-# error must stop the install here rather than after configd has been told to reload it.
-# php -l writes the parse error to its own stdout, so it cannot simply be discarded - the
-# install would then stop without ever saying which file was wrong.
-for f in $(find "${HERE}/src" -name '*.php'); do
-    REPORT=$(php -l "$f" 2>&1) || { echo "${REPORT}"; exit 1; }
-done
-# the model, the form, the ACL, the menu and the widget metadata are all XML, read by the
-# GUI through the caches dropped below; one malformed file there takes the page with it
-for f in $(find "${HERE}/src" -name '*.xml'); do
-    python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])' "$f" ||
-        { echo "malformed XML: $f"; exit 1; }
-done
-# And one rule about the widget metadata that well-formed XML does not cover: a comment
-# inside <translations> reaches gettext() as a value, two of them reach it as an array,
-# and the TypeError empties every dashboard in the GUI with nothing in any log to say
-# which file did it. Checked here because this script is what puts the file in place.
-if [ -f "${HERE}/tools/check-widget-metadata.py" ]; then
-    python3 "${HERE}/tools/check-widget-metadata.py" "${HERE}" || exit 1
-fi
-for f in $(find /usr/local/opnsense/scripts/linkhealth -name '*.py'); do
-    python3 -m py_compile "$f"
-done
-# the driver counter map and the chassis table are data the collector cannot start
-# without, and a broken one would otherwise only surface a minute later in the log
-for f in $(find /usr/local/opnsense/scripts/linkhealth -name '*.json'); do
-    python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$f" ||
-        { echo "malformed JSON: $f"; exit 1; }
-done
-
 # Where the page goes in the menu: XGS when os-xgs-npu is installed, Interfaces when it is not.
 # OPNsense's menu file takes no condition, so place-menu.sh writes it from menu/ and says which.
 chmod 755 /usr/local/opnsense/scripts/linkhealth/place-menu.sh
 MENUPLACE=$(/usr/local/opnsense/scripts/linkhealth/place-menu.sh)
 
 # reload configd so it picks up the new actions
-service configd restart > /dev/null
+# configd is asked again where another plugin's install was starting it at that moment, which its rc
+# script answers with an error
+service configd restart > /dev/null || { sleep 2; service configd restart > /dev/null; }
 
 # The menu and the ACL map are cached on disk for an hour each, so until they are dropped
 # the new page is missing from the menu and its ACL tag is unknown to the user manager.
@@ -115,6 +119,12 @@ configctl webgui restart > /dev/null 2>&1 || true
 chmod 755 /usr/local/opnsense/scripts/linkhealth/selfcheck.py /usr/local/opnsense/scripts/linkhealth/selfcheck_probe.php \
     /usr/local/etc/rc.syshook.d/start/50-linkhealth-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-linkhealth-selfcheck
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/linkhealth.pkgsave \
+    /usr/local/etc/cron.d/linkhealth-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-linkhealth-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-linkhealth-selfcheck.pkgsave
 /usr/sbin/daemon -f /usr/local/opnsense/scripts/linkhealth/selfcheck.py --after install --wait > /dev/null 2>&1 || true
 # selfcheck: end
 

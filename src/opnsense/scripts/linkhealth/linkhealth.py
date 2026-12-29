@@ -51,12 +51,12 @@
                                        for people who want Monit watching too
 """
 
+import fcntl
 import json
 import os
 import sys
 import syslog
 import time
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -72,6 +72,7 @@ import verdict as verdicts  # noqa: E402
 
 CONFIG = '/conf/config.xml'
 MODEL = './OPNsense/LinkHealth'
+LOCK = os.path.join(state.STATE_DIR, 'collect.lock')
 
 
 def log(message, level=syslog.LOG_NOTICE):
@@ -113,7 +114,7 @@ def settings(thresholds, root=None):
 
     if root is None:
         try:
-            root = ET.parse(CONFIG).getroot()
+            root = collector.config_root(CONFIG)
         except Exception:
             return values, None
 
@@ -177,6 +178,25 @@ def settings(thresholds, root=None):
     return values, root
 
 
+def collecting():
+    """The lock of the one run that may collect, or None while another run holds it.
+
+    A driver that waits for its coprocessor can hold ifconfig for longer than the minute between two
+    runs. Two of them side by side would compare with one baseline, so that frames are counted twice and
+    one fault is mailed twice, and a run would be added every minute. The kernel lets go of the lock when
+    its run ends, however it ends.
+    """
+    try:
+        state.ensure_dir()
+        lock = open(LOCK, 'a')
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return None
+    except OSError:
+        return True  # nowhere to put a lock is no reason to stop looking
+    return lock
+
+
 def sweep(now=None, quiet=False):
     """One complete cycle: measure, compare, judge, store, tell."""
     now = int(now or time.time())
@@ -192,6 +212,13 @@ def sweep(now=None, quiet=False):
                                 'fail': options['flap_fail']})
 
     snapshot = collector.collect()
+    if not snapshot.get('answered', True):
+        # No word about any port. Stored, it would empty the page and the panel for a minute and take the
+        # baseline with it, and the counters since boot would be the next look's errors.
+        kept = state.read(state.STATUS)
+        if kept.get('ports'):
+            log('ifconfig or netstat gave no answer: the last reading is kept', syslog.LOG_WARNING)
+            return kept
     boot = collector.boottime()
     baseline = state.load_baseline(boot)
     previous_ports = (baseline or {}).get('ports', {})
@@ -222,16 +249,22 @@ def sweep(now=None, quiet=False):
         sample['totals_rx_frames'] = totals.get('rx_frames', 0)
         sample['totals_rx_errors'] = totals.get('rx_errors', 0)
         sample['totals_tx_errors'] = totals.get('tx_errors', 0)
-        new_baseline[device] = {'counters': sample, 'optics': port.get('optics')}
+        previous = previous_ports.get(device) or {}
+        module, news = verdicts.module_news(port, previous, now, thresholds['flaps']['window_seconds'])
+        new_baseline[device] = {'counters': sample, 'optics': port.get('optics'), **module}
 
-        deltas, usable = state.diff_counters((previous_ports.get(device) or {}).get('counters'), sample)
+        deltas, usable = state.diff_counters(previous.get('counters'), sample)
         if '_rx_frames' not in deltas and 'totals_rx_frames' in deltas:
             deltas['_rx_frames'] = deltas['totals_rx_frames']
 
+        # A link that goes or comes leaves a few broken frames on a good cable, so what a window with a
+        # change of the link in it brought is counted, and is no evidence for a mail (alerts.decide).
+        changed = any(at >= now - window for at in (events.get(device) or {}).get('events') or [])
         window_frames = deltas.get('_rx_frames', 0) if usable else 0
         entry, total_frames, age, ready = state.accumulate(
             gathered_ports.get(device), deltas if usable else {}, window_frames,
-            now, thresholds['min_frames'], max_age)
+            now, thresholds['min_frames'], max_age,
+            verdicts.broken(port, deltas) if usable and not changed else None)
 
         # The verdict is computed on everything gathered, not on the last
         # minute alone, so the numbers the GUI shows are the numbers it judged.
@@ -251,11 +284,6 @@ def sweep(now=None, quiet=False):
         elif ready:
             judgement = verdicts.judge(port, judged, True, events.get(device),
                                        thresholds, age)
-            swapped = verdicts.module_changed(port, (previous_ports.get(device) or {}).get('optics'))
-            if swapped:
-                judgement['reasons'].append(swapped)
-                if verdicts.ORDER.get(swapped['severity'], 0) > verdicts.ORDER.get(judgement['state'], 0):
-                    judgement['state'] = swapped['severity']
             gathered_ports[device] = state.reset_accumulator_entry(now)
         else:
             # Not enough yet, and honest about it: this is a port still being
@@ -268,6 +296,8 @@ def sweep(now=None, quiet=False):
                 'params': {'frames': total_frames, 'needed': thresholds['min_frames'],
                            'seconds': age}})
             gathered_ports[device] = entry
+        if override.get('watch', True):
+            judgement['reasons'].extend(news)
         frames = judged.get('_rx_frames', 0)
         errors = judgement.get('errors', 0)
         ports.append({
@@ -300,6 +330,9 @@ def sweep(now=None, quiet=False):
                 # whether that rate is one: the 0 of a port with too few frames is not
                 'rated': 'ppm' in judgement,
                 'ready': ready,
+                # the looks it was gathered in with the link steady, and those of them with broken frames
+                'looks': entry.get('looks', 0),
+                'bad_looks': entry.get('bad_looks', 0),
                 'counters': {name: value for name, value in (entry.get('counters') or {}).items()
                              if value and not name.startswith(('_', 'totals_'))},
             },
@@ -334,6 +367,8 @@ def sweep(now=None, quiet=False):
 
     if options['node_exporter']:
         exporters.write(status)
+    else:
+        exporters.remove()
 
     # Nothing is mailed until there is somebody to mail, and never on the
     # first window after a reboot - there is nothing to compare against yet.
@@ -365,7 +400,15 @@ def notify(status, options, root):
     # mailed before. One that failed and recovered in between is not.
     if mail_off():
         return
-    faults, recoveries, memory = alerts.decide(status, state.load_alerts(), options)
+    before = state.load_alerts()
+    faults, recoveries, memory = alerts.decide(status, before, options)
+    if (faults or recoveries) and alerts.waiting(before):
+        memory = alerts.unsent(memory, before, faults + recoveries)
+        faults = recoveries = []
+    elif faults or recoveries:
+        memory.pop('mail', None)
+    # Written before the mail goes, so that a run that is stopped in the middle, or a disk that fills up
+    # meanwhile, never mails the same thing every minute.
     state.save_alerts(memory)
     if not faults and not recoveries:
         return
@@ -378,11 +421,19 @@ def notify(status, options, root):
             return
         subject, body_html, body_text = alerts.compose(
             status, faults, recoveries, options['language'])
-        alerts.send(mail, recipients, subject, body_html, body_text)
+        refused = alerts.send(mail, recipients, subject, body_html, body_text) or {}
         log('mailed %d fault(s) and %d recovery(ies) to %s'
-            % (len(faults), len(recoveries), ', '.join(recipients)))
+            % (len(faults), len(recoveries), ', '.join(address for address in recipients if address not in refused)))
+        if refused:
+            log('the mail server refused %s' % ', '.join(sorted(refused)), syslog.LOG_ERR)
+    except alerts.Unanswered as failure:
+        log('the mail server did not say whether it took the mail (%s): it is not sent again' % failure,
+            syslog.LOG_ERR)
     except Exception as failure:
-        log('could not send mail: %s' % failure, syslog.LOG_ERR)
+        memory = alerts.unsent(memory, before, faults + recoveries, tried=True)
+        state.save_alerts(memory)
+        log('could not send mail: %s; it is tried again in %d minute(s)'
+            % (failure, round(alerts.waiting(memory) / 60)), syslog.LOG_ERR)
 
 
 def faceplate():
@@ -507,6 +558,10 @@ def main(argv):
         thresholds = collector.load_json('thresholds.json')
         options, _ = settings(thresholds)
         if not options['enabled']:
+            exporters.remove()
+            return 0
+        lock = collecting()
+        if lock is None:
             return 0
         boot = collector.boottime()
         previous = state.load_baseline(boot)

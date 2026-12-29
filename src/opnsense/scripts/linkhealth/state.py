@@ -177,7 +177,7 @@ def save_accumulator(payload):
     write(ACCUMULATOR, payload)
 
 
-def accumulate(entry, deltas, frames, now, min_frames, max_age):
+def accumulate(entry, deltas, frames, now, min_frames, max_age, broken=None):
     """Add one window to what a port has gathered, and say whether it is enough.
 
     A one-minute window is plenty on a busy port and worthless on a quiet one.
@@ -191,6 +191,11 @@ def accumulate(entry, deltas, frames, now, min_frames, max_age):
     A busy port still gets a verdict every minute, because one minute already
     clears the bar. A quiet one gets a slower verdict instead of none.
 
+    `broken` says whether frames arrived broken in this window, and is None
+    where it cannot be told or proves nothing. A thousand frames gathered over
+    an hour are a tenth of a percent after one bad one, so the alerts want to
+    know in how many of the windows there were any.
+
     Returns (totals, frames, seconds, ready).
     """
     entry = entry or {'since': now, 'frames': 0, 'counters': {}}
@@ -199,6 +204,9 @@ def accumulate(entry, deltas, frames, now, min_frames, max_age):
     for name, value in (deltas or {}).items():
         if value and not name.startswith('_'):
             counters[name] = counters.get(name, 0) + value
+    if broken is not None:
+        entry['looks'] = entry.get('looks', 0) + 1
+        entry['bad_looks'] = entry.get('bad_looks', 0) + bool(broken)
 
     age = max(1, now - entry.get('since', now))
     ready = entry['frames'] >= min_frames or age >= max_age

@@ -26,7 +26,8 @@ mail server, so that what an owner sees and is sent is what is checked:
 - an error rate still waits for its frames;
 - a port judged in every other look, warn and fail by turns, has one mail too, and one when it is clean,
   while a single bad look has none, as before;
-- a port without a link, one that is switched off and one that is not watched are never warned about;
+- a port without a link, one that is switched off and one that is not watched are never warned about, and each
+  reads so at every look, not only in the one an hour that ends its frames' gathering;
 - the page prints no rate for a port that has none, whatever its state (in node, where node is installed)."""
 import datetime
 import json
@@ -293,7 +294,7 @@ link_is('DOWN', 'igb6', 60)
 runs = [look(*[port(name, 0, **how) for name, how in UNUSED.items()]) for _ in range(5)]
 check('no link, no link and flapping, switched off twice, not watched',
       [{said(seen[name])[0] for seen, _ in runs} for name in sorted(UNUSED)],
-      [{'idle'}, {'down'}, {'idle'}, {'idle'}, {'disabled'}])
+      [{'down'}, {'down'}, {'disabled'}, {'disabled'}, {'disabled'}])
 check('no mail about any of them', [mail for _, mails in runs for mail in mails], [])
 no_link = runs[0][0]['igb6']
 

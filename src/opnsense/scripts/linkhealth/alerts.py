@@ -47,14 +47,23 @@
     A check script ships for people who want Monit watching as well, but it is
     off by default: with both enabled every fault arrives twice.
 
-    Four rules keep a bad cable from becoming a bad mailbox:
+    Six rules keep a bad cable from becoming a bad mailbox:
 
       * a fault, or the end of one, must hold for two consecutive windows
-        before anything is sent, so a single odd sample says nothing;
-      * one mail per port per cooldown, six hours by default;
-      * a port that recovers gets exactly one message saying so;
+        before anything is sent, so a single odd sample says nothing. On a
+        port that gathers frames for longer than a minute that is two rates,
+        with broken frames in five of the minutes they rest on, or in each;
+      * one mail per port per cooldown, six hours by default, and one more
+        where the port got worse. A port too quiet to be judged at every look
+        is mailed about once;
+      * the end of a fault gets exactly one message saying so, and it says
+        "clean again" only of a port that was found clean;
+      * a fault that is back within a cooldown of its end comes and goes: from
+        then on its end takes a whole cooldown without it;
       * the first window after a reboot only establishes the baseline - the
-        counters have just restarted and nothing can be compared yet.
+        counters have just restarted and nothing can be compared yet;
+      * a mail the server did not take is tried again after five minutes, ten,
+        twenty, and so on up to an hour, for as long as its fault is there.
 
     ---- the words ----------------------------------------------------------
 
@@ -85,16 +94,28 @@ import smtplib
 import socket
 import ssl
 import time
-import xml.etree.ElementTree as ET
 from email.header import Header
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
 
+from collector import config_root
+
 CONFIG = '/conf/config.xml'
 RTL_LANGUAGES = ('ar', 'fa', 'he', 'ur')
 ALERTING_STATES = ('warn', 'fail')
 CLEAN_STATES = ('ok', 'idle')
+# What only a look with enough frames for a rate can find, and so only such a look can take back.
+BROKEN_FRAMES = ('errors_warn', 'errors_fail', 'duplex')
+# What a port says that has carried too little for one.
+UNMEASURED = ('quiet', 'down', 'disabled')
+# A rate gathered over many looks is mailed once broken frames came in this many of them, or in every one.
+PROOF_LOOKS = 5
+# What the memory holds of the mails that went out about a port.
+ALERTED = ('alerted_state', 'alerted_at', 'slow', 'ended_at', 'returned')
+# A mail the server did not take is tried again after this long, then twice as long each time.
+RETRY_SECONDS = 300
+RETRY_LONGEST = 3600
 
 # The GUI's own catalogues, by the name gettext knows them. Nothing is
 # installed for en_US - the msgid is already English - so a missing directory
@@ -193,7 +214,7 @@ def page_strings():
 
 def system_language():
     try:
-        return ET.parse(CONFIG).getroot().findtext('./system/language') or 'en_US'
+        return config_root(CONFIG).findtext('./system/language') or 'en_US'
     except Exception:
         return 'en_US'
 
@@ -374,7 +395,16 @@ def mail_settings(root, override_sender=None):
     }
 
 
+class Unanswered(RuntimeError):
+    """The mail server was given the message, and did not say whether it took it."""
+
+
 def send(settings, recipients, subject, body_html, body_text):
+    """Hand the message to the mail server. What comes back are the recipients it refused, with its answer.
+
+    It raises Unanswered where the server went silent after the message: one that reads it for longer than
+    the timeout has it all the same, and would be sent another copy by every new try.
+    """
     message = MIMEMultipart('alternative')
     message['Subject'] = Header(subject, 'utf-8')
     message['From'] = formataddr((str(Header('OPNsense', 'utf-8')), settings['sender']))
@@ -391,10 +421,27 @@ def send(settings, recipients, subject, body_html, body_text):
         server = smtplib.SMTP(settings['host'], settings['port'], timeout=60)
         if settings['security'] == 'starttls':
             server.starttls(context=context)
-    with server:
+    given = []
+    data = server.data
+    server.data = lambda text: given.append(True) or data(text)     # the last step of sendmail()
+    try:
         if settings['user'] and settings['password']:
             server.login(settings['user'], settings['password'])
-        server.sendmail(settings['sender'], recipients, message.as_string())
+        refused = server.sendmail(settings['sender'], recipients, message.as_string())
+    except smtplib.SMTPResponseException:
+        server.close()
+        raise
+    except Exception as failure:
+        server.close()
+        if given:
+            raise Unanswered(str(failure) or type(failure).__name__) from failure
+        raise
+    # The message is with the server by now. One that cuts the line instead of saying goodbye has not failed.
+    try:
+        server.quit()
+    except OSError:
+        server.close()
+    return refused
 
 
 def _kind(state):
@@ -402,11 +449,80 @@ def _kind(state):
     return 'fault' if state in ALERTING_STATES else 'clean' if state in CLEAN_STATES else state
 
 
+def _by_rate_alone(port):
+    """Whether broken frames are all that is wrong with a port at fault."""
+    return all(reason.get('code') in BROKEN_FRAMES for reason in port['verdict'].get('reasons') or []
+               if reason.get('severity') in ALERTING_STATES and not reason.get('advisory'))
+
+
+def _codes(port):
+    return [reason.get('code') for reason in port['verdict'].get('reasons') or []]
+
+
+def _age(then, now):
+    """The seconds since then. Where there is no such moment it is long ago, and so is one that is
+    still to come: it was stamped by a clock that was wrong."""
+    return now - then if then and then <= now else float('inf')
+
+
+def _silent(port, options):
+    """Whether an hour has gone by in which nothing could be measured on this port.
+
+    It carried too few frames for a rate, or its cable is out, or it was switched
+    off, and its link did not keep going away either, which needs no frames.
+    """
+    window = port.get('window') or {}
+    return (bool(window.get('ready')) and not window.get('rated') and
+            any(code in UNMEASURED for code in _codes(port)) and
+            (port.get('flaps') or {}).get('losses', 0) < int(options.get('flap_warn', 3)))
+
+
+def _rates(port, run, needed):
+    """What the looks with an error rate have found on this port, kept from one to the next.
+
+    A quiet port has a rate only in the look that completes its frames, which can
+    be one in an hour, and the looks between know nothing of broken frames. So
+    they are no word on them, and the looks with a rate are followed by
+    themselves: how many in a row had broken frames (`bad`), how many of those in
+    the same state (`same`), and in how many windows they were gathered, with
+    broken frames in how many. It is empty again after `needed` of them in a row
+    without any.
+    """
+    window = port.get('window') or {}
+    if not window.get('rated'):
+        return run
+    state, codes = port['verdict']['state'], _codes(port)
+    if any(code in BROKEN_FRAMES for code in codes):
+        last = run if run.get('bad') else {}
+        return {'state': state, 'bad': last.get('bad', 0) + 1,
+                'same': last.get('same', 0) + 1 if last.get('state') == state else 1,
+                'looks': last.get('looks', 0) + window.get('looks', 0),
+                'bad_looks': last.get('bad_looks', 0) + window.get('bad_looks', 0)}
+    if not run:
+        return run
+    clean = run.get('clean', 0) + (0 if 'errors_watch' in codes else 1)
+    return {'clean': clean} if clean < needed else {}
+
+
 def decide(status, previous, options, now=None):
     """Which ports deserve a message this time.
 
     `previous` is what was remembered after the last run; the updated version
     is returned alongside the decisions so the caller can store it.
+
+    A fault is mailed at the second look in a row that finds it. On a quiet port
+    that is the second look with an error rate, and the rate has to rest on
+    PROOF_LOOKS windows with broken frames: one stray frame in a thousand is a
+    tenth of a percent already, and two of them in two hours are no bad cable.
+
+    It is mailed again every cooldown while every look finds it. On a quiet port,
+    where only a look now and then can, once is enough.
+
+    Its end is said once, after two looks without it, or once nothing could be
+    measured for an hour. A fault that is back within the cooldown of its end is
+    one that comes and goes: it is mailed at once, and from then on its end takes
+    a whole cooldown without it. Else a cable at the edge would be a fault and an
+    end of it all day.
     """
     now = int(now or time.time())
     memory = dict(previous.get('ports') or {})
@@ -418,42 +534,103 @@ def decide(status, previous, options, now=None):
         key = port['if']
         state = port['verdict']['state']
         seen = memory.get(key) or {}
+        window = port.get('window') or {}
         streak = seen.get('streak', 0) + 1 if seen.get('state') == state else 1
+        run = _rates(port, seen.get('run') or {}, needed)
+        proven = (bool(window.get('rated')) and run.get('bad', 0) >= needed and
+                  run['bad_looks'] >= max(1, min(run['looks'], PROOF_LOOKS)))
+
         # A quiet port has an error rate only in the look that completes its
         # frames. Under a failing cable it can be warn and fail by turns, for its
         # losses and for its rate, and idle and ok by turns once that is mended:
         # one fault and one end of it, though no two looks have the same state.
-        spell = seen.get('spell', seen.get('streak', 0)) + 1 if _kind(seen.get('state')) == _kind(state) else 1
+        kind = _kind(state)
+        if kind == 'fault' and window.get('looks', 0) > 1 and not proven and _by_rate_alone(port):
+            kind = 'unproven'  # its rate alone, gathered over many looks: that is no second look at a fault
+        spell = seen.get('spell', seen.get('streak', 0)) + 1 \
+            if seen.get('kind', _kind(seen.get('state'))) == kind else 1
 
         entry = {
             'state': state,
             'streak': streak,
+            'kind': kind,
             'spell': spell,
+            'run': run,
             'last_seen': now,
+            'fault_seen': now if kind == 'fault' else seen.get('fault_seen'),
             'alerted_state': seen.get('alerted_state'),
             'alerted_at': seen.get('alerted_at'),
+            'slow': seen.get('slow', False),
+            'ended_at': seen.get('ended_at'),
+            'returned': seen.get('returned', False),
         }
+        silent = _silent(port, options)
+        # One that comes and goes ends after a cooldown without it, any other at once. A speed that was
+        # mailed about is not over while the link still has it, also where the port has gone quiet and it
+        # is no warning any more.
+        slow = 'downshift' in _codes(port)
+        over = ((not entry['returned'] or _age(entry['fault_seen'], now) >= cooldown) and
+                not (entry['slow'] and slow))
 
-        if state in ALERTING_STATES and spell >= needed:
+        if proven or (kind == 'fault' and spell >= needed):
             # one look that is worse than what was mailed is a single odd sample too
-            escalated = entry['alerted_state'] and streak >= needed and ORDER(state) > ORDER(entry['alerted_state'])
-            quiet_for = now - (entry['alerted_at'] or 0)
-            if entry['alerted_state'] != state and (escalated or quiet_for >= cooldown or not entry['alerted_at']):
+            lasting = streak >= needed or (proven and run['same'] >= needed)
+            escalated = entry['alerted_state'] and lasting and ORDER(state) > ORDER(entry['alerted_state'])
+            again = spell >= needed and _age(entry['alerted_at'], now) >= cooldown
+            if not entry['alerted_at'] or escalated or again:
+                if not entry['alerted_at']:
+                    entry['returned'] = _age(entry['ended_at'], now) < cooldown
                 faults.append(port)
-                entry['alerted_state'] = state
-                entry['alerted_at'] = now
-            elif entry['alerted_state'] == state and quiet_for >= cooldown:
-                faults.append(port)
-                entry['alerted_at'] = now
-        elif state in CLEAN_STATES and entry['alerted_state'] in ALERTING_STATES and spell >= needed:
+                entry.update(alerted_state=state, alerted_at=now, slow=slow and bool(window.get('rated')))
+        elif (entry['alerted_state'] in ALERTING_STATES and spell >= needed and over and
+              (silent or (state in CLEAN_STATES and not run))):
             if options.get('send_recovery', True):
-                recoveries.append(port)
-            entry['alerted_state'] = None
-            entry['alerted_at'] = None
+                # not clean, where it is only no longer measured
+                unmeasured = silent and (state not in CLEAN_STATES or bool(run))
+                recoveries.append(dict(port, unmeasured=True) if unmeasured else port)
+            entry.update(run={}, alerted_state=None, alerted_at=None, slow=False, ended_at=now, returned=False)
+        elif silent and not entry['alerted_state']:
+            entry['run'] = {}  # what was found before that hour is no first half of what is found after it
 
         memory[key] = entry
 
-    return faults, recoveries, {'ports': memory, 'updated': now}
+    memory = {'ports': memory, 'updated': now}
+    if previous.get('mail'):
+        memory['mail'] = previous['mail']
+    return faults, recoveries, memory
+
+
+def waiting(memory, now=None):
+    """The seconds until a mail that did not go out is tried again, 0 where none is waiting.
+
+    A longer wait than the longest was reckoned by a clock that was ahead, as one can be at a boot, when
+    a mail is most likely to fail.
+    """
+    left = int((memory.get('mail') or {}).get('next', 0)) - int(now or time.time())
+    return left if 0 < left <= RETRY_LONGEST else 0
+
+
+def unsent(memory, before, ports, tried=False, now=None):
+    """What to remember where these ports' mail did not go out: each is due again at the next look
+    that finds the same.
+
+    So a fault that is over by then is not mailed any more, and one that is still
+    there is mailed as it is by then. After a try that failed the next one waits,
+    five minutes at first and twice as long each time, up to an hour, so a server
+    that is away for a day is not asked every minute.
+    """
+    memory = dict(memory, ports=dict(memory['ports']))
+    for port in ports:
+        was = (before.get('ports') or {}).get(port['if']) or {}
+        now_is = memory['ports'][port['if']]
+        # an end is found by the looks that made it, so they are due again with it
+        keys = ALERTED if now_is['alerted_state'] else ALERTED + ('run',)
+        memory['ports'][port['if']] = dict(now_is, **{key: was.get(key) for key in keys})
+    if tried:
+        tries = (before.get('mail') or {}).get('tries', 0) + 1
+        wait = min(RETRY_SECONDS * 2 ** min(tries - 1, 10), RETRY_LONGEST)
+        memory['mail'] = {'tries': tries, 'next': int(now or time.time()) + wait}
+    return memory
 
 
 def ORDER(state):
@@ -473,8 +650,8 @@ def compose(status, faults, recoveries, language='default'):
     chassis = status.get('chassis') or {}
     host = socket.gethostname()
 
-    if faults:
-        worst = max(faults, key=lambda port: ORDER(port['verdict']['state']))
+    if faults or recoveries[0].get('unmeasured'):
+        worst = max(faults, key=lambda port: ORDER(port['verdict']['state'])) if faults else recoveries[0]
         subject = _fill(say(SUBJECT_FAULT), {
             'host': host, 'port': worst['label'],
             'reason': reason_text(say, worst['verdict']['reasons'][0], worst)})
@@ -491,7 +668,8 @@ def compose(status, faults, recoveries, language='default'):
     # so it carries all of them.
     for port in list(faults) + list(recoveries):
         verdict = port['verdict']
-        colour = {'fail': '#c0392b', 'warn': '#e67e22', 'watch': '#f1c40f'}.get(verdict['state'], '#27ae60')
+        colour = {'fail': '#c0392b', 'warn': '#e67e22', 'watch': '#f1c40f',
+                  'down': '#888', 'disabled': '#888'}.get(verdict['state'], '#27ae60')
         where = port.get('name') or ''
         serves = ', '.join(port.get('serves') or [])
         under = [html.escape('%s (%s)' % (where, port['if']) if where else port['if'])]

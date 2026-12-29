@@ -29,6 +29,14 @@
 # record that says so. The bracket keeps the pattern from matching a shell that carries this text.
 /bin/pkill -f '/usr/local/opnsense/scripts/[l]inkhealth/selfcheck' 2> /dev/null || true
 
+# A release installed over this package brought files pkg does not know of, a hook or a line in cron among
+# them. install/copy-files.sh keeps the list of what it laid down: what pkg left of it goes too.
+if [ -f /usr/local/share/os-linkhealth/files ]; then
+	while IFS= read -r FILE; do
+		rm -f "/usr/local/${FILE}" "/usr/local/${FILE}.pkgsave"
+	done < /usr/local/share/os-linkhealth/files
+fi
+
 # node_exporter reads whatever text files it finds in this directory, so this one would be
 # scraped for ever, frozen at the last cycle, long after the collector that wrote it is gone.
 rm -f /var/tmp/node_exporter/linkhealth.prom
@@ -44,6 +52,14 @@ rm -f /var/run/linkhealth-test.lock
 
 # The self-check's record, so that a later install looks for itself and holds nothing off from before.
 rm -rf /var/db/os-linkhealth
+
+# And what the self-update keeps, which it writes outside pkg: its lock from the first check on, and what it
+# installed where it took a release over this package. Left there, os-xgs-npu takes the plugin for one whose
+# install failed, and installs it again with its next update.
+rm -rf /usr/local/share/os-linkhealth
+
+# What Python compiled beside the scripts is not the package's either, and would keep their directory there.
+rm -rf /usr/local/opnsense/scripts/linkhealth/__pycache__
 
 # Take the plugin back out of config.xml's system/firmware/plugins. Left in, it would be a
 # plugin OPNsense believes it is managing and cannot find, and that list is what a plugin

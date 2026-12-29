@@ -60,8 +60,12 @@ import time
 
 import collector
 import state
+import verdict as verdicts
 
 LOCK = '/var/run/linkhealth-test.lock'
+
+# How long a test that was asked for may take to begin, before "running" with nobody at it is not believed.
+STARTING_SECONDS = 60
 
 # How long to wait after the flood before reading the counters again. Measured on the
 # reference appliance: ix refreshes its interface counters about every 500 ms.
@@ -163,19 +167,19 @@ def run(interface, target=None, count=None, payload=None, thresholds=None):
         # unknown amount.
         time.sleep(COUNTER_SETTLE_SECONDS)
         after, port = _counters(interface)
+        if port is None:
+            return _gave_up(interface, started, 'no such port: %s' % interface)
         deltas = {name: after[name] - before.get(name, 0)
                   for name in after if after[name] >= before.get(name, 0)}
 
+        # A flood is more than some hosts can take, and the frames they miss are in the driver's total:
+        # only what a cable does to a frame is counted against the cable, as in the verdict.
         frames = deltas.get('totals_rx_frames', 0)
-        errors = 0
-        named = {}
-        for name, value in deltas.items():
-            meta = port.get('counter_meta', {}).get(name)
-            if meta and meta['class'] == 'cable' and value:
-                errors += value
-                named[name] = value
-        if not named:
-            errors = deltas.get('totals_rx_errors', 0)
+        errors, named = verdicts.wire_errors(port, deltas)
+        if ping.returncode and not errors:
+            # ping answers 0 once anything came back. The frames that are counted here are the answers,
+            # so a flood without any has measured nothing, and no cable is clean by it.
+            return _gave_up(interface, started, 'nothing came back from %s, so nothing was measured' % target)
 
         ppm = int(round(errors * 1000000.0 / frames)) if frames else 0
         verdict = 'clean' if errors == 0 else (
@@ -202,12 +206,26 @@ def run(interface, target=None, count=None, payload=None, thresholds=None):
         return result
     except subprocess.TimeoutExpired:
         return _gave_up(interface, started, 'the test did not finish in time')
+    except Exception as failure:
+        return _gave_up(interface, started, str(failure))
     finally:
         try:
             fcntl.flock(lock, fcntl.LOCK_UN)
             lock.close()
         except OSError:
             pass
+
+
+def _busy():
+    """Whether a test is under way: its worker holds the lock, and the kernel lets go of it with the worker."""
+    if not os.path.exists(LOCK):
+        return False
+    try:
+        with open(LOCK, 'w') as probe:
+            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    return False
 
 
 def start_detached(interface, target=None, count=None):
@@ -217,14 +235,8 @@ def start_detached(interface, target=None, count=None):
     request for two minutes, so the work is handed to a session of its own and
     the browser polls for the file it leaves behind.
     """
-    if os.path.exists(LOCK):
-        try:
-            probe = open(LOCK, 'w')
-            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(probe, fcntl.LOCK_UN)
-            probe.close()
-        except OSError:
-            return {'status': 'busy', 'message': 'another test is already running'}
+    if _busy():
+        return {'status': 'busy', 'message': 'another test is already running'}
 
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'linkhealth.py')
     command = ['/usr/local/bin/python3', script, 'runtest', interface]
@@ -241,4 +253,13 @@ def start_detached(interface, target=None, count=None):
 
 
 def last_result(interface):
-    return state.read(result_path(interface), {'status': 'none'})
+    """What is known of the last test of this port.
+
+    A worker that was killed, or was at work when the appliance went down, leaves its "running" behind.
+    Nobody is at such a test any more, so it is given as one that did not finish.
+    """
+    result = state.read(result_path(interface), {'status': 'none'})
+    if (result.get('status') == 'running' and
+            not 0 <= time.time() - result.get('started', 0) < STARTING_SECONDS and not _busy()):
+        return dict(result, status='error')
+    return result
