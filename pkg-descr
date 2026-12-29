@@ -20,7 +20,39 @@ Plugin Changelog
 
 1.0.13
 
-* Only the cable's own faults, each mailed once and none of them lost
+* A good cable no longer reads "failing" for frames a busy firewall had
+  no room for. Where no counter of the cable had moved, the driver's
+  total of input errors was taken for broken frames, and on em, igb,
+  igc, ix, bge, bce, ixl and ice that total holds more than those
+* The counters of bnxt, ixl, mce, ice, bge and bce go by the names
+  FreeBSD's drivers give them. A failing cable on a bnxt port read
+  "clean", and on ixl, mce and bce the kind of error was missing
+* A failing cable on a quiet port is mailed about, after two error rates
+  in a row. It never was. One at the edge brings the fault, its end, the
+  fault again and then one mail every six hours, where a simulated day
+  brought more than a hundred
+* An alert whose mail failed is tried again after 5, 10, 20 and 40
+  minutes and then every hour, while there is something to say. It was
+  lost
+* A fault whose cable was pulled, or whose port went quiet, ends after
+  an hour with one mail that gives this as the reason. It ended with
+  "clean again"
+* A port without a cable, or switched off, says so at every look. It
+  read "idle" in most of them
+* Losses of a link before midnight count after it, and those of a boot's
+  first seven minutes are the boot's own
+* A load test nobody answered says that it measured nothing. It said
+  "clean", with every frame lost
+* A look that takes longer than its minute is not joined by the next,
+  and the page keeps its table when an answer fails. The coprocessor's
+  inner interfaces are no longer listed as ports
+* An install or an update that stops in the middle leaves the version
+  before in place and running: each file is laid down whole, by a
+  rename. The package's removal takes what a later release brought too
+* A configuration OPNsense is just saving is waited for, five seconds at
+  most: it was read as an empty one
+* The self-check looks again where its own record is damaged, and says
+  so where the disk is full
 
 1.0.12
 
