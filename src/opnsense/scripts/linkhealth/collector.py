@@ -63,11 +63,15 @@ import json
 import os
 import re
 import subprocess
+import time
+import xml.etree.ElementTree as ET
 
 import neighbours
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_XML = '/conf/config.xml'
+SAVE_WAIT = 5.0         # seconds a save of config.xml under way is waited for, at most
+SAVE_LOOK = 0.1         # and between two looks at it meanwhile
 # os-xgs-npu's management link to an appliance's coprocessor: where it is installed, a chassis
 # group may say its lights are driven from that side (identify: coprocessor).
 NPU_LINK = '/usr/local/opnsense/scripts/npuctl/mgmt-link.sh'
@@ -143,6 +147,7 @@ def parse_ifconfig(text):
                 'flags': flags.split(',') if flags else [],
                 'mtu': mtu,
                 'media': '',
+                'media_set': '',
                 'media_raw': '',
                 'status': '',
                 'supported_media': [],
@@ -180,6 +185,10 @@ def parse_ifconfig(text):
             # "Ethernet autoselect (10Gbase-SR <full-duplex,rxpause,txpause>)"
             match = re.search(r'\(([^)<]+)', current['media_raw'])
             current['media'] = match.group(1).strip() if match else ''
+            # What the port is set to, where that is not autoselect. ifconfig gives the active
+            # medium in brackets only where it is another one: "Ethernet 1000baseT <full-duplex>"
+            match = re.match(r'Ethernet (?!autoselect)([^<(]+)', current['media_raw'])
+            current['media_set'] = match.group(1).strip() if match else ''
         elif stripped.startswith('status: '):
             current['status'] = stripped[len('status: '):].strip()
         elif stripped.startswith('drivername: '):
@@ -232,7 +241,8 @@ def parse_netstat(text):
 
     Only the link-level rows carry counters; the per-address rows that follow
     them repeat the name with no numbers and must be skipped, or an interface
-    ends up with its counters overwritten by blanks.
+    ends up with its counters overwritten by blanks. A port that is switched
+    off has an asterisk behind its name, and the counters it had before.
     """
     stats = {}
     for line in text.splitlines():
@@ -242,7 +252,7 @@ def parse_netstat(text):
         if not fields[2].startswith('<Link'):
             continue
         try:
-            stats[fields[0]] = {
+            stats[fields[0].rstrip('*')] = {
                 'rx_frames': int(fields[4]),
                 'rx_errors': int(fields[5]),
                 'rx_drops': int(fields[6]),
@@ -276,6 +286,24 @@ def read_sysctl_tree(driver):
     return tree
 
 
+def config_root(path=CONFIG_XML):
+    """config.xml's root element. OPNsense saves the file in place: Config::save() empties it, builds the new text
+    and only then writes it, so a read that meets a save finds nothing in it, or a text without its end. It is
+    looked at again until it is whole, SAVE_WAIT seconds at most; one that stays broken is an error, as it is to
+    ET.parse(), and one that is not there is one at once. It is read in one piece: a save between two would
+    spoil what began whole. OPNsense's lock is not waited for: a page's action holds it over a whole file."""
+    give_up = time.monotonic() + SAVE_WAIT
+    while True:
+        try:
+            with open(path, 'rb') as handle:
+                text = handle.read()
+            return ET.fromstring(text)
+        except ET.ParseError:
+            if time.monotonic() >= give_up:
+                raise
+        time.sleep(SAVE_LOOK)
+
+
 def read_descriptions():
     """Interface -> (friendly name, config key) taken from the configuration.
 
@@ -287,8 +315,7 @@ def read_descriptions():
     """
     names = {}
     try:
-        import xml.etree.ElementTree as ET
-        root = ET.parse(CONFIG_XML).getroot()
+        root = config_root(CONFIG_XML)
         section = root.find('./interfaces')
         if section is None:
             return names
@@ -535,7 +562,11 @@ def classify(name, driver, drivers):
 
 
 def collect():
-    """One complete sweep. Returns the raw picture, with no judgement in it."""
+    """One complete sweep. Returns the raw picture, with no judgement in it.
+
+    `answered` is False where ifconfig or netstat gave nothing: each lists the
+    loopback on every machine, so that is no machine without ports.
+    """
     drivers = load_json('drivers.json')
     chassis_models = load_json('chassis.json')['models']
 
@@ -564,21 +595,21 @@ def collect():
 
         counters = {}
         counter_meta = {}
+        spec = drivers['families'][family] if family else {}
         if family:
-            spec = drivers['families'][family]
             if driver_base not in trees:
                 trees[driver_base] = read_sysctl_tree(driver_base)
-            node = spec['stat_node']
+            node = '%s.' % spec['stat_node'] if spec['stat_node'] else ''
             values = trees[driver_base].get(unit, {})
             for leaf, meta in spec['counters'].items():
-                key = '%s.%s' % (node, leaf)
+                key = node + leaf
                 if key in values:
                     counters[leaf] = values[key]
                     counter_meta[leaf] = meta
             for role in ('rx_frames', 'tx_frames', 'rx_bytes', 'tx_bytes'):
                 leaf = spec.get(role)
-                if leaf and '%s.%s' % (node, leaf) in values:
-                    counters['_%s' % role] = values['%s.%s' % (node, leaf)]
+                if leaf and node + leaf in values:
+                    counters['_%s' % role] = values[node + leaf]
 
         caps = ['LINK', 'NETSTAT']
         # led(4) registers one node per port on the drivers that support it, and
@@ -599,11 +630,12 @@ def collect():
             if 'rx_dbm' in optics or 'temp_c' in optics:
                 caps.append('OPTICS_DOM')
 
-        speed = media_speed(data['media'])
-        ladder = [media_speed(entry) for entry in data['supported_media']]
-        max_speed = max(ladder) if ladder else speed
         up = 'UP' in data['flags']
         active = data['status'] == 'active'
+        media = data['media'] or (data['media_set'] if active else '')
+        speed = media_speed(media)
+        ladder = [media_speed(entry) for entry in data['supported_media']]
+        max_speed = max(ladder) if ladder else speed
 
         chip = _run(['/sbin/sysctl', '-n', 'dev.%s.%d.%%desc' % (driver_base, unit)]).strip()
         # NOT named `chassis`: that name already holds this machine's model description,
@@ -680,22 +712,25 @@ def collect():
             'link': {
                 'state': 'active' if active else ('down' if up else 'disabled'),
                 'admin_up': up,
-                'media': data['media'],
+                'media': media,
                 'media_raw': data['media_raw'],
                 'duplex': 'full' if 'full-duplex' in data['media_raw'] else
                           ('half' if 'half-duplex' in data['media_raw'] else ''),
                 'speed_mbps': speed,
                 'max_speed_mbps': max_speed,
                 'supported_media': data['supported_media'],
-                'downshift': bool(active and speed and max_speed and speed < max_speed),
+                # a speed that somebody set is what the port is to have, and no pair that broke
+                'downshift': bool(active and speed and speed < (media_speed(data['media_set']) or max_speed)),
             },
             'totals': totals.get(name, {}),
             'counters': counters,
             'counter_meta': counter_meta,
+            'total_holds_more': bool(spec.get('total_holds_more')),
             'optics': optics or {'present': False},
         })
 
-    return {'chassis': chassis, 'ports': ports, 'modules': module_slots}
+    return {'chassis': chassis, 'ports': ports, 'modules': module_slots,
+            'answered': bool(interfaces and totals)}
 
 
 def boottime():

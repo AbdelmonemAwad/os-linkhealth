@@ -53,6 +53,11 @@
     UP after it is its return, and an UP whose DOWN was not counted - it is
     older than the window, or the debounce took it - stands for that loss.
 
+    The log is a file a day, and OPNsense's latest.log is a link to the newest
+    of them, set anew at one minute past every hour. What was logged before
+    midnight, or before a file that grew too large was set aside, is in the
+    files before it, so each that was still written to inside the window is read.
+
     The driver's own local_faults / remote_faults counters are NOT used for
     this. They increment on administrative up and down as well, so both healthy
     ports on the reference machine carry hundreds of them.
@@ -64,16 +69,21 @@
     read as "failing, the link went down and came back 18 times". The kernel
     stamps each line with its seconds since boot ("<6>[37] npup3: ..."), so a
     transition stamped inside BOOT_SECONDS of its own boot is the boot's, and
-    is not counted. An XGS 3300's ports settle by 122 seconds into a boot.
+    is not counted. An XGS 3300's ports settle by 122 seconds into a boot, and
+    those of an appliance that waits longer for its coprocessor by 292: with
+    180 here two restarts inside an hour read "the link went down and came back
+    3 times" on 2026-12-28.
 """
 
 import datetime
+import glob
 import os
 import re
 
 LOG = '/var/log/system/latest.log'
 MAX_BYTES = 2 * 1024 * 1024
-BOOT_SECONDS = 180
+BOOT_SECONDS = 420
+CLOCK_SECONDS = 60
 
 # "<6>[9065] ix1: link state changed to UP" inside an RFC 5424 line that
 # begins with the timestamp we need; the bracketed number is the kernel's
@@ -83,6 +93,24 @@ _LINE = re.compile(
     r'(?:\[(?P<uptime>\d+)\] )?'
     r'(?P<if>[a-z][a-z0-9_]*\d): link state changed to (?P<state>UP|DOWN)'
 )
+
+
+def _logs(since):
+    """The files with what was logged from `since` on, the oldest first.
+
+    Their names sort in the order they were written: system_20261225.0001.log,
+    set aside for its size, comes before system_20261225.log.
+    """
+    found = []
+    for path in sorted(glob.glob(os.path.join(os.path.dirname(LOG), 'system_*.log'))):
+        try:
+            if os.path.getmtime(path) >= since:
+                found.append(path)
+        except OSError:
+            continue  # taken away between the two calls
+    if os.path.realpath(LOG) not in [os.path.realpath(path) for path in found]:
+        found.append(LOG)
+    return found
 
 
 def _tail(path, limit):
@@ -116,13 +144,13 @@ def recent(window_seconds, debounce_seconds, now=None):
     # An UP the debounce drops leaves this as it is: the reseat is still going on.
     away = {}
 
-    for match in _LINE.finditer(_tail(LOG, MAX_BYTES)):
+    for match in (match for path in _logs(cutoff) for match in _LINE.finditer(_tail(path, MAX_BYTES))):
         try:
             when = datetime.datetime.fromisoformat(match.group('when')).timestamp()
         except ValueError:
             continue
-        if when < cutoff:
-            continue
+        if when < cutoff or when > now + CLOCK_SECONDS:
+            continue  # over, or stamped by a clock that was wrong then
         name, down = match.group('if'), match.group('state') == 'DOWN'
         uptime = match.group('uptime')
         if uptime is not None and int(uptime) < BOOT_SECONDS:

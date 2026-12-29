@@ -18,9 +18,9 @@ completely clean for hours (**V**) — a tool that reads the raw counter paints 
 forever.
 
 The second signal is **downshift**: a port negotiating below the fastest rung its own PHY
-advertises. It is the one rich signal available on *every* driver, including those with no error
-counters at all (**D**), and it catches the classic broken pair — a switch port
-sitting at 100M on a 1G cable (**R**, from the switch's own UI).
+advertises, or below the speed it was set to where the owner set one. It is the one rich signal
+available on *every* driver, including those with no error counters at all (**D**), and it catches the
+classic broken pair — a switch port sitting at 100M on a 1G cable (**R**, from the switch's own UI).
 
 Optical telemetry (DOM) is **corroboration only, never the verdict**. During a real fault on the
 reference machine — 3.81% of received frames failing CRC — both transceivers read fully inside
@@ -66,7 +66,8 @@ Capability is detected **per port** as seven independent flags. A "tier" is only
 Rules that follow from this:
 
 - One alerting algorithm runs at every level. `NETSTAT` alone is enough to raise "this port is
-  corrupting frames"; `COUNTERS` only adds *why* (CRC vs alignment vs length).
+  corrupting frames"; `COUNTERS` adds *why* (CRC vs alignment vs length), and tells damage from what
+  else a driver's total holds.
 - A panel is rendered **if and only if** its flag is set. A port with no optics shows no optics box,
   not an empty one.
 - Unknown drivers fall through to `LINK`+`NETSTAT`+`MEDIA_LADDER` and are still useful.
@@ -152,8 +153,9 @@ counter plus its severity class, because the trees differ in shape as well as in
 |---|---|---|
 | `em`, `igb`, `igc` | full, `mac_stats.{crc_errs, alignment_errs, symbol_errors, sequence_errors, recv_length_errors, recv_errs, missed_packets, …}` | none, ever |
 | `ix` | full, different names: `mac_stats.{crc_errs, byte_errs, ill_errs, rec_len_errs, rx_errs, short_discards, …}` | full when a DDM module is seated |
-| `ixl`, `ice`, `cxgbe`, `mlx5en`, `mlx4en`, `bnxt`, `axgbe`, `qlnxe` | full, each with its own tree | full (they implement `SIOCGI2C`) |
-| `bge` | full, CamelCase, two levels deep | none |
+| `ixl`, `ice`, `cxgbe`, `mlx5en`, `bnxt` | full, each with its own tree | full (they implement `SIOCGI2C`) |
+| `mlx4en`, `axgbe`, `qlnxe` | none: the driver's total alone | full (they implement `SIOCGI2C`) |
+| `bge`, `bce` | full, CamelCase | none |
 | `re`, `rge`, most consumer NICs | none | none |
 | virtual (`vtnet`, `vmx`, `lagg`, `bridge`, `vlan`) | none — skipped entirely | none |
 
@@ -161,8 +163,14 @@ Counter classes, as shipped in `drivers.json`:
 
 - `cable` — CRC, alignment, symbol, illegal-byte, length, jabber, fragment, runt: a physical
   problem, and the only class that decides a verdict.
-- `aggregate` — the driver's own sum of receive errors. Used **instead of** the cable counters when
-  the hardware offers nothing finer, never added to them, or every error is counted twice.
+- `aggregate` — the driver's own sum of receive errors. Used **instead of** the cable counters where
+  none of them moved, never added to them, or every error is counted twice. A family whose sum holds
+  more than damage says so with `total_holds_more`, and there it is not used beside cable counters at
+  all: the frames a busy host had no room for on `em`, `igb`, `igc`, `ix`, `bge` and `bce`, a wrong
+  checksum inside on `ixl`, every loss of the link on `ice` (**D**: `IFCOUNTER_IERRORS` in FreeBSD's
+  `if_em.c`, `if_igc.c`, `if_bge.c`, `if_bce.c` and `ice_lib.c`, `IXGBE_SET_IERRORS` in `if_ix.c`,
+  `IXL_SET_IERRORS` in `ixl_pf_main.c`). One marked `"wire": true` is no sum: `recv_errs` of `em`,
+  `igb` and `igc` is the frames the PHY flagged as broken, and it counts where no cable counter moved.
 - `duplex` — collisions. On a link that negotiated full duplex these mean the two ends disagree,
   which is a cabling and negotiation fault, so they are judged on their own much lower bar.
 - `flap` — `local_faults`, `remote_faults`: these count **link transitions**, including
@@ -182,7 +190,7 @@ Evaluated per port, per window. `frames` = frames received in the window.
 |---|---|---|
 | `down` | link not active | "link is down" |
 | `disabled` | administratively down | "port is disabled" |
-| `idle` | `frames < min_frames` (default 1000) and fewer than 3 flaps | "not enough traffic to judge" — **never green, never red** |
+| `idle` | a link, `frames < min_frames` (default 1000) and fewer than 3 flaps | "not enough traffic to judge" — **never green, never red** |
 | `ok` | error rate 0 and no other rule fires | "clean" |
 | `watch` | rate ≥ 10 ppm | "a few frames are being corrupted (N ppm)" |
 | `warn` | rate ≥ 100 ppm, or a downshift, or ≥ 3 flaps in an hour | "PortA3 is negotiating 100M on a 1G link" |
@@ -198,7 +206,8 @@ return, which is what the port's own panel lists.
 `min_frames` is there for the rates alone. The flaps are judged whatever the window holds. A
 downshift is said whatever it holds, and warns only once the port carries enough to be judged: on a
 quiet one it is more often a slow device than a broken pair. `window.rated` says whether
-`window.error_ppm` was worked out or is only the zero of a port with too few frames.
+`window.error_ppm` was worked out or is only the zero of a port with too few frames. `down` and
+`disabled` need no frames either and are said at every look.
 
 The real fault measured 38,100 ppm; a clean port measured 0 (**V**). The thresholds sit far below
 the former and well above counter noise.
@@ -206,8 +215,9 @@ the former and well above counter noise.
 Optics add **advisory** reasons only. They are carried in the port's reason list and shown in the
 GUI, but `_worst()` skips them when it decides the state, so a transceiver can never raise or lower
 a verdict on its own: receive power outside the
-10GBASE-SR range, module temperature above 70 °C, a module whose serial number changed since the
-last poll (someone swapped a transceiver), or a module that vanished. Vendor DDM thresholds are
+10GBASE-SR range, module temperature above 70 °C, a module whose serial number changed (someone
+swapped a transceiver), or a module that vanished. A change is there to be seen in one look alone, so
+the baseline remembers it and it is said for the hour the flaps are counted in. Vendor DDM thresholds are
 read from the module but **clamped to the IEEE range**, because vendors set them far looser — one
 module on the reference machine declares its low-power alarm 6.2 dB below the spec floor (**V**).
 
@@ -287,7 +297,8 @@ verbatim. Every consumer — GUI, widget, alerting, exporter — reads this and 
     "link": {"state": "active", "media": "10Gbase-SR", "duplex": "full",
              "speed_mbps": 10000, "max_speed_mbps": 10000, "downshift": false},
     "window": {"rx_frames": 51092, "tx_frames": 50004, "rx_bytes": 0, "tx_bytes": 0,
-               "rx_errors": 0, "tx_errors": 0, "error_ppm": 0, "rated": true},
+               "rx_errors": 0, "tx_errors": 0, "error_ppm": 0, "rated": true,
+               "looks": 1, "bad_looks": 0},
     "counters": {"crc_errs": 0, "byte_errs": 0, "ill_errs": 0},
     "optics": {"present": true, "type": "10G Base-SR (LC)", "vendor": "FINISAR CORP.",
                "pn": "FTLX8571D3BCL-FC", "sn": "ABC1234", "date": "2018-08-07",
@@ -302,6 +313,10 @@ verbatim. Every consumer — GUI, widget, alerting, exporter — reads this and 
 }
 ```
 
+`window.looks` is the number of sweeps the window was gathered in while the link was steady, and
+`window.bad_looks` those of them in which frames arrived broken. A sweep in which the link went or
+came is in neither: that leaves a few broken frames on a good cable.
+
 `serves` is resolved from the bridge address table (`ifconfig bridge0 addr`), **not** from `arp`:
 on a bridged firewall every host appears "on bridge0" and the per-port truth lives only in the
 bridge's MAC table (**V**).
@@ -309,11 +324,15 @@ bridge's MAC table (**V**).
 ## 7. State, alerting and schedule
 
 State lives in `/var/db/linkhealth/`: `baseline.json` (previous counters + `kern.boottime`, so a
-reboot is detected even when counters climb past their old values), `status.json`, `alerts.json`
-(per-port cooldown and last state).
+reboot is detected even when counters climb past their old values; and each port's transceiver),
+`status.json`, `alerts.json` (what the last looks found on each port, what was mailed about it and
+when, and when a mail that did not go out is tried again).
 
 - The collector runs every minute from `/usr/local/etc/cron.d/linkhealth` (7-field crontab format,
-  with the user column). All scheduling logic lives in the script, as in os-netreport (**V**).
+  with the user column). All scheduling logic lives in the script, as in os-netreport (**V**). One
+  runs at a time: `collect.lock` there is held by the run and let go of by the kernel.
+- Where `ifconfig` or `netstat` gives nothing, the sweep stores nothing: an empty status would blank
+  the page, and an empty baseline would make the next look's errors of everything since boot.
 - Mail is sent **directly** with `smtplib`, reusing the Monit SMTP settings from `config.xml`, the
   way os-netreport already does and which is proven on this box (**V**). Monit is *not* the
   transport: its alerts are plain text truncated at 512 bytes with a 120 s cycle and no per-port
@@ -322,6 +341,20 @@ reboot is detected even when counters climb past their old values), `status.json
 - Anti-storm: a fault must persist for two consecutive windows before it alerts, `warn` and `fail` by
   turns counting as one; one mail per port per cooldown (default 6 h); a recovery mail when a port
   returns to `ok`; and the first window after a reboot only establishes the baseline and never alerts.
+- A port that gathers frames for longer than a window has an error rate only in the look that
+  completes them, and the looks between are no word on broken frames. There a fault is two looks in a
+  row *with a rate*, with broken frames in at least five windows (or in every one of them): one
+  broken frame in a thousand is 1000 ppm already, and two in two hours are not a bad cable. It is
+  mailed once, not every cooldown, and it ends after two rates without broken frames.
+- Where nothing could be measured for an hour - too few frames, no cable, switched off - the fault
+  that was mailed is closed by a mail that gives that reason. "Clean again" is said only of a port
+  that was found clean.
+- A fault that is back within a cooldown of its end comes and goes. It is mailed when it is back, and
+  from then on it ends only after a whole cooldown without it.
+- What is remembered is written before the mail goes, so a run that is stopped in the middle cannot
+  mail the same thing every minute. A mail that failed is put back as due and tried again after 5
+  minutes, doubling up to an hour, for as long as its fault or its end is there. One the server was
+  given and did not answer to is not sent again.
 - Writes are throttled: `status.json` is rewritten each cycle (a few KB), history is appended at
   most every 5 minutes. The reference machine's SSD has 31% of its write endurance consumed (**V**),
   so this plugin has no business writing megabytes a day.
@@ -338,8 +371,9 @@ test saturates the link while it runs.
 ## 9. Integration instead of reinvention
 
 - `/var/tmp/node_exporter/linkhealth.prom` is written each cycle (temp file + rename) when that
-  directory exists, exporting **cumulative** counters as Prometheus wants them. The reference
-  machine already has `os-node_exporter` installed (**V**).
+  directory exists, exporting **cumulative** counters as Prometheus wants them, and is taken away
+  when the export or the plugin is switched off. The reference machine already has
+  `os-node_exporter` installed (**V**).
 - Neighbour identity is left to `os-lldpd` if it is installed; we do not implement LLDP.
 - Long-term graphing is left to whatever already collects it. This plugin owns the verdict, not the
   time series.

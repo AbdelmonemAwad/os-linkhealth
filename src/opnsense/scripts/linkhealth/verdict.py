@@ -126,9 +126,54 @@ def _flapping(flap, thresholds):
                     'the link went down and came back %d times in the last hour' % count, count=count)]
 
 
-def _no_link():
-    return {'state': 'down', 'reasons': [
-        _reason('down', 'info', 'no cable, or nothing answering at the other end')]}
+def _dark(link):
+    """The verdict on a port that is switched off or has no link, or None where neither is so."""
+    if not link['admin_up']:
+        return {'state': 'disabled', 'reasons': [
+            _reason('disabled', 'info', 'port is switched off in the configuration')]}
+    if link['state'] != 'active':
+        return {'state': 'down', 'reasons': [
+            _reason('down', 'info', 'no cable, or nothing answering at the other end')]}
+    return None
+
+
+def _moved(port, deltas, kind):
+    """The counters of one class that moved: {counter: by how much}."""
+    meta = port.get('counter_meta') or {}
+    return {name: value for name, value in deltas.items()
+            if value and (meta.get(name) or {}).get('class') == kind}
+
+
+def wire_errors(port, deltas):
+    """The frames that arrived broken, and the counters that say so: (how many, {counter: how many}).
+
+    Where one of the counters of what a cable does to a frame moved, they decide.
+    The driver's total is the fallback for hardware that offers nothing else.
+    The two are never added: the total already contains the causes.
+
+    Some totals hold more than damage, and drivers.json says which: on em, igb,
+    igc, ix and bge the frames a busy host had no room for, on ixl those with a
+    wrong checksum inside, on ice every loss of the link. By such a total a good
+    cable on a loaded firewall would be a failing one, so it says nothing where
+    the driver has counters for the cable and they stood still.
+
+    A counter marked `wire` there is no total. igb's recv_errs is the frames its
+    PHY flagged as broken while they came in. Such a frame can be a CRC error
+    too, so it is not added either: it speaks where none of the others moved.
+    """
+    meta = port.get('counter_meta') or {}
+    causes = _moved(port, deltas, 'cable')
+    if causes:
+        return sum(causes.values()), causes
+    if port.get('total_holds_more') and any(about.get('class') == 'cable' for about in meta.values()):
+        return sum(value for name, value in deltas.items() if (meta.get(name) or {}).get('wire')), {}
+    return deltas.get('totals_rx_errors', 0), {}
+
+
+def broken(port, deltas):
+    """Whether frames arrived broken in this window, or collided on a link where none may."""
+    return bool(wire_errors(port, deltas)[0] or
+                (port['link'].get('duplex') == 'full' and _moved(port, deltas, 'duplex')))
 
 
 def unrated(port, flap, thresholds, why):
@@ -143,21 +188,15 @@ def unrated(port, flap, thresholds, why):
     each would be a warning and a mail every six hours for a port that carries
     too little to lose anything by it.
 
-    A port that is switched off or has no link is not warned about. One whose
-    link keeps going away is down while it is away, as judge() has it, and not
-    idle: the alerts take two idle looks for a recovery, and a loss that lasts
-    two minutes is none.
+    A port that is switched off or has no link is not warned about, and not
+    called idle: it is disabled or down at every look, as judge() has it.
     """
-    link = port['link']
-    state, reasons = 'idle', []
-    if link['admin_up']:
-        flapping = _flapping(flap, thresholds)
-        if flapping and link['state'] != 'active':
-            return _no_link()
-        if flapping:
-            state = _worst(flapping)
-        reasons = _downshift(link) + flapping
-    return {'state': state, 'reasons': reasons + [why]}
+    dark = _dark(port['link'])
+    if dark:
+        return dark
+    flapping = _flapping(flap, thresholds)
+    return {'state': _worst(flapping) if flapping else 'idle',
+            'reasons': _downshift(port['link']) + flapping + [why]}
 
 
 def judge(port, deltas, usable, flap, thresholds, window_seconds):
@@ -165,38 +204,19 @@ def judge(port, deltas, usable, flap, thresholds, window_seconds):
     link = port['link']
     reasons = []
 
-    if not link['admin_up']:
-        return {'state': 'disabled', 'reasons': [
-            _reason('disabled', 'info', 'port is switched off in the configuration')]}
-
-    if link['state'] != 'active':
-        return _no_link()
+    dark = _dark(link)
+    if dark:
+        return dark
 
     # ---- how much did we see, and how much of it was broken ----------------
     frames = deltas.get('_rx_frames')
     if frames is None:
         frames = deltas.get('totals_rx_frames', 0)
 
-    cable_errors = 0
-    aggregate_errors = deltas.get('totals_rx_errors', 0)
-    duplex_errors = 0
-    named = {}
-
-    for name, value in deltas.items():
-        meta = port.get('counter_meta', {}).get(name)
-        if not meta or not value:
-            continue
-        if meta['class'] == 'cable':
-            cable_errors += value
-            named[name] = value
-        elif meta['class'] == 'duplex':
-            duplex_errors += value
-            named[name] = value
-
-    # The per-cause counters are preferred; the driver's own total is the
-    # fallback for hardware that offers nothing else. They are never added:
-    # the total already contains the causes.
-    errors = cable_errors if 'COUNTERS' in port['caps'] and named else aggregate_errors
+    errors, named = wire_errors(port, deltas)
+    colliding = _moved(port, deltas, 'duplex')
+    duplex_errors = sum(colliding.values())
+    named.update(colliding)
 
     if not usable:
         return unrated(port, flap, thresholds, _reason(
@@ -313,7 +333,8 @@ def module_changed(port, previous_optics):
 
     Worth saying out loud: on the machine this was written for, the fault that
     cost an evening was two ends of one fibre holding different modules, and
-    the serial number is the only place that is ever visible.
+    the serial number is the only place that is ever visible. It is said beside
+    the verdict, as everything a transceiver says, and is none itself.
     """
     optics = port.get('optics') or {}
     before = previous_optics or {}
@@ -321,12 +342,36 @@ def module_changed(port, previous_optics):
         return None
     if not optics.get('present'):
         return _reason('optics_gone', 'warn', 'the transceiver is no longer there',
-                       was=before.get('pn', ''))
+                       was=before.get('pn', ''), advisory=True)
     if before.get('sn') and optics.get('sn') and before['sn'] != optics['sn']:
         return _reason('optics_swapped', 'info',
                        'the transceiver was changed (%s -> %s)' % (before.get('pn', '?'), optics.get('pn', '?')),
-                       was=before.get('sn'), now=optics.get('sn'))
+                       was=before.get('sn'), now=optics.get('sn'), advisory=True)
     return None
+
+
+def module_news(port, remembered, now, keep):
+    """What became of a port's transceiver: (what to remember of it, the reasons to give for it).
+
+    A change is there to be seen in one look alone, and the link is down in it,
+    so it is remembered, and said for `keep` seconds whatever the port carries.
+    A module that was pulled is remembered until another one is seen, which is
+    then compared with it. One that is back was not changed, and one that could
+    not be read is gone only where the port waits for a link: not while it has
+    one, nor while it is switched off.
+    """
+    optics = port.get('optics') or {}
+    last = remembered.get('module') or remembered.get('optics') or {}
+    news = remembered.get('news')
+    gone = bool(news) and news['reason']['code'] == 'optics_gone'
+    found = module_changed(port, last)
+    if optics.get('present'):
+        last = {key: optics.get(key) for key in ('present', 'pn', 'sn')}
+        if found or gone:
+            news = {'at': now, 'reason': found} if found else None
+    elif found and not gone and port['link']['state'] == 'down':
+        news = {'at': now, 'reason': found}
+    return {'module': last, 'news': news}, [news['reason']] if news and now - news['at'] < keep else []
 
 
 def _speed(mbps):

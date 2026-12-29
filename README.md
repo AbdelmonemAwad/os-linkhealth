@@ -62,9 +62,9 @@ notes](https://github.com/AbdelmonemAwad/os-linkhealth/releases/tag/v1.0.10)).
   the **delta over the window**, never on the cumulative value. One port on the reference machine
   has carried 5,945 input errors since boot while being completely clean for hours (measured
   here); a tool that reads the raw counter paints that port red forever.
-- Notices **downshift**: a port negotiating below the fastest rung its own PHY advertises. This is
-  the classic symptom of a broken pair in a copper cable, and it is readable on every driver,
-  including the ones with no error counters at all.
+- Notices **downshift**: a port negotiating below the fastest rung its own PHY advertises, or below
+  the speed it was set to where somebody set one. This is the classic symptom of a broken pair in a
+  copper cable, and it is readable on every driver, including the ones with no error counters at all.
 - Names the port the way the chassis does. An alert says `PortA3`, not `igb2`.
 - **Draws the front of the appliance** — one socket per socket, in the order and the bays the
   layout file records, each coloured with its verdict — so a fault has a position on the box and
@@ -123,7 +123,7 @@ frames, over that window alone.
 | --- | --- | --- |
 | `down` | the link is not active | "no cable, or nothing answering at the other end" |
 | `disabled` | the port is administratively down | "port is switched off in the configuration" |
-| `idle` | the first window for the port, or it is still gathering frames towards `min_frames` (default 1000), or an hour of gathering did not reach it — and there are fewer than 3 flaps in an hour | "measuring: 84 of 1,000 frames so far, over 3 min" |
+| `idle` | the port has a link, and it is the first window for it, or it is still gathering frames towards `min_frames` (default 1000), or an hour of gathering did not reach it — and there are fewer than 3 flaps in an hour | "measuring: 84 of 1,000 frames so far, over 3 min" |
 | `ok` | no rule fired | "clean — 51,092 frames, no errors" |
 | `watch` | 10 ppm or more | "a few frames are being corrupted (14 per million)" |
 | `warn` | 100 ppm or more, **or** a downshift, **or** collisions on a full-duplex link, **or** 3 or more flaps in an hour | "negotiated 100 Mbit/s where the port supports 1 Gbit/s — usually a broken pair in the cable" |
@@ -146,7 +146,8 @@ Only the error rate waits like that. The flaps are not counted in frames, so the
 every look, however little the port carries: four flaps in an hour are a warning, and a mail, on a
 port with twelve frames a minute as on a busy one. A speed below the port's own is said at every
 look too, but it is no warning by itself while the port is that quiet: it is more often a slow
-device than a broken pair, and a port that carries next to nothing loses nothing by it.
+device than a broken pair, and a port that carries next to nothing loses nothing by it. A port that
+was set to a speed by hand is not below its own at that speed.
 
 A port whose link goes away is `down`, not `fail`. It may well be somebody unplugging a laptop, a
 switch rebooting, or an ISP doing whatever ISPs do at four in the morning, and a firewall that
@@ -163,7 +164,8 @@ Optics can only add an **advisory reason** to a verdict, never a state of their 
 outside the IEEE range for the media type — 10GBASE-SR, -LR and -ER, 1000BASE-SX and -LX,
 25GBASE-SR, with a deliberately wide fallback for anything else — or within 2 dB of its floor,
 module temperature above 70 °C and again above 80 °C, supply voltage outside 3.1–3.5 V, a module
-whose serial number changed since the last poll, or a module that vanished. The module's own alarm
+whose serial number changed, or a module that vanished. These last two are found at the next look,
+on a quiet port as on a busy one, and stay beside the verdict for an hour. The module's own alarm
 thresholds are read but **clamped to the IEEE range**, because vendors set them far looser than the
 standard — one module on the reference machine declares its low-power alarm 6.2 dB below the spec
 floor (measured here).
@@ -189,7 +191,8 @@ only be a label.
 Two rules follow, and they are worth knowing before you go looking for a missing box on the page:
 
 - **One algorithm runs at every level.** `NETSTAT` alone is enough to raise "this port is
-  corrupting frames". `COUNTERS` only adds *why* — CRC against alignment against length.
+  corrupting frames". `COUNTERS` adds *why* — CRC against alignment against length — and tells damage
+  from what else a driver's total holds.
 - **A panel appears if and only if its flag is set.** A port with no optics shows no optics box,
   not an empty one.
 
@@ -203,8 +206,9 @@ name, which is also how `drivers.json` is keyed. That is not always the module n
 | --- | --- | --- | --- |
 | `em`, `lem`, `igb`, `igc` | yes — `mac_stats.{crc_errs, alignment_errs, symbol_errors, sequence_errors, recv_length_errors, recv_errs, …}` | **none, ever** — including their SFP cages | link state, aggregate errors, media ladder |
 | `ix`, `ixv` | yes — different names: `mac_stats.{crc_errs, byte_errs, ill_errs, rec_len_errs, rx_errs, short_discards, …}` | full, when a module with DDM is seated | link state, aggregate errors, media ladder |
-| `ixl`, `iavf`, `ice`, `cxgbe`, `bnxt`, `mce`, `mlxen` | yes — each with its own tree, and each of those trees written from the driver source rather than from a machine | full (these drivers implement `SIOCGI2C`) | link state, aggregate errors, media ladder |
-| `bge`, `bce` | yes — CamelCase names, two levels deep | none | link state, aggregate errors, media ladder |
+| `ixl`, `iavf`, `ice`, `cxgbe`, `cxl`, `cc`, `bnxt`, `mce` | yes — each with its own tree, and each of those trees written from the driver source rather than from a machine | full (these drivers implement `SIOCGI2C`) | link state, aggregate errors, media ladder |
+| `mlxen` | none read — its counters hang off `hw.mlxen`, and the plugin reads `dev.` | full, as above | link state, aggregate errors, media ladder |
+| `bge`, `bce` | yes — CamelCase names, from the driver source as well | none | link state, aggregate errors, media ladder |
 | `re`, `rge`, `axgbe`, `qlnxe`, USB adapters (`ue`, `axge`, `ure`), most consumer NICs | none | none | link state, aggregate errors, media ladder |
 | anything not in `drivers.json` | none | only if `ifconfig -v` prints the block | link state, aggregate errors, media ladder |
 | guest NICs: `vtnet`, `vmx`, `hn`, `xn` | none | none | link state and aggregate errors — kept on the page, but there is no cable behind them to diagnose |
@@ -223,9 +227,14 @@ Each counter also carries a class, because not every counter that increments is 
 
 - **cable** — CRC, alignment, symbol, illegal-byte, runt, jabber, fragment. A physical problem,
   and the only class the error rate is built from.
-- **aggregate** — the driver's own sum of receive errors (`recv_errs`, `rx_errs`). Used only when
-  the driver offers no cable counter at all, and never added on top of one: the sum already
-  contains the causes, so adding them would count every error twice.
+- **aggregate** — the driver's own sum of receive errors, which `netstat` shows as input errors. Used
+  only where no cable counter moved, and never added on top of one: the sum already contains the
+  causes, so adding them would count every error twice. Some of these sums hold more than damage: on
+  `em`, `igb`, `igc`, `ix`, `bge` and `bce` the frames a busy host had no room for, on `ixl` those with
+  a wrong checksum inside, on `ice` every loss of the link. Those are no fault of the cable, so there
+  the sum is not used at all beside the cable counters. The `recv_errs` of `em`, `igb` and `igc` are
+  not such a sum but the frames the PHY itself flagged as broken, and they count where none of the
+  cable counters moved.
 - **duplex** — collisions: `late_coll`, `excess_coll`, `collision_count`, `coll_ext_errs`. On a
   link that negotiated full duplex these mean the two ends disagree about duplex, which is judged
   on its own much stricter threshold rather than mixed into the error rate.
@@ -368,6 +377,10 @@ A port with no traffic yields no error rate, so the page offers "test now". It f
 neighbour of your choosing with jumbo payloads and then diffs the counters — the same method that
 proved both the fault and the fix on the reference machine (measured here).
 
+What it counts against the cable is what the verdict counts, the frames that arrived broken. Those
+the firewall had no room for during the flood are not among them. Where nobody answered at all,
+nothing was measured, and the test says that and calls no cable clean.
+
 It is deliberately fenced in: one test at a time on the whole firewall, enforced by a lock the
 worker holds; a hard cap on both the packet count and the duration (20,000 packets and 180
 seconds by default, with an 8,972-byte payload where the MTU allows a jumbo frame and 1,472 bytes
@@ -389,15 +402,29 @@ What keeps the mailbox usable:
 - only `warn` and `fail` are mailed at all — a dark port, a disabled port and an `idle` one are
   shown on the page and never put in your inbox;
 - a fault has to persist for **two consecutive windows** before it alerts, so one noisy minute is
-  not a mail;
-- **one mail per port per cooldown** (6 hours by default), except that a port getting worse —
-  `warn` to `fail` — is mailed immediately rather than waiting the cooldown out;
-- a **recovery mail** when a port is clean again, or when it goes so quiet that it can no longer
-  be judged, because either way the fault you were told about is no longer being measured. A port
-  that keeps losing its link has not recovered while the link is away again;
+  not a mail. A port that gathers its frames for longer than a minute has an error rate only now and
+  then, so there it takes two rates in a row: 2,000 frames, which are 7 minutes at 300 frames a
+  minute and an hour and 40 minutes at 20. Broken frames must have come in five of those minutes, or
+  in each of them, so a stray frame or two in a thousand are not a mail either;
+- **one mail per port per cooldown** (6 hours by default) for as long as the fault is there, except
+  that a port getting worse — `warn` to `fail` — is mailed immediately rather than waiting the
+  cooldown out. A port too quiet to be judged at every look is mailed about once;
+- a **recovery mail** when a port is clean again. When it goes so quiet that it can no longer be
+  judged, or its cable is pulled, or it is switched off, one mail after an hour of that gives this
+  as the reason instead, because the fault you were told about is no longer being measured and
+  nobody found the port clean. A port that keeps losing its link has not recovered while the link is
+  away again;
+- a fault that **comes and goes** is mailed again when it is back, and from then on its end is told
+  only after a whole cooldown without it, so a cable at the edge is a mail every six hours and not
+  one at each turn;
 - the **first window after a reboot only establishes the baseline** and never alerts. A reboot is
   detected from `kern.boottime`, so counters that climb past their previous values after a restart
   do not look like an error storm.
+
+A mail the server does not take, or that finds no server, is **tried again** after 5, 10, 20 and 40
+minutes and then once an hour, for as long as there is something to say, and the system log says so
+each time. Where the server was given the message and never answered, the log says that and the mail
+is not sent a second time, since the server may have it.
 
 The mail carries the chassis label, the configured name and the interface name of every port it
 mentions, and the hosts reachable behind it, so it can be acted on from a phone without opening
@@ -529,13 +556,16 @@ not be updated either. Build a new package from a newer tag and `pkg add -f` it.
 
 - `src/opnsense/scripts/linkhealth/` holds the collector, the verdict engine, the alerting and the
   load test. Cron runs the collector every minute from `/usr/local/etc/cron.d/linkhealth`; all the
-  scheduling logic lives in the script.
+  scheduling logic lives in the script. A run that takes longer than its minute keeps the next one
+  out, by a lock, so no two of them compare with the same counters.
 - The whole sweep is three calls for the ports themselves: `ifconfig -vm` for link, media ladder,
   description, driver name and the SFP block; one `sysctl dev.<tree>` per driver tree that is
   actually present, for the counters; and `netstat -i -b -n -W` for the aggregates. One more,
   `ifconfig <bridge> addr`, reads the bridge's MAC table so a port can be described by what sits
   behind it. `-v` and `-m` are disjoint — `-v` prints the SFP block but no media ladder, `-m`
-  prints the ladder but no SFP block — so both are needed (measured here).
+  prints the ladder but no SFP block — so both are needed (measured here). Where `ifconfig` or
+  `netstat` gives no answer, the last reading stays as it is, with its time, and the system log says
+  so.
 - The aggregates are read from netstat's text output rather than from `--libxo json`, and the
   reason is narrow enough to be worth stating exactly: add `-d` and the JSON object for an
   interface carries the key `dropped-packets` **twice** — once for input drops and once for
@@ -547,9 +577,10 @@ not be updated either. Build a new package from a newer tag and `pkg add -f` it.
   i5-6500 (measured here).
 - Everything any consumer reads — the GUI, the widget, the alerting, the exporter — comes from
   `/var/db/linkhealth/status.json` (root:wheel, 0640) and from nothing else. The API serves that
-  file verbatim. Beside it, `baseline.json` holds the previous counters and the boot time,
-  `alerts.json` the per-port cooldown and last state, and `history.json` a rolling two days of
-  error rate and link speed, one sample every five minutes.
+  file verbatim. Beside it, `baseline.json` holds the previous counters, the transceivers and the
+  boot time, `alerts.json` what the last looks found on each port, what was mailed about it and when,
+  and when a mail that did not go out is tried again, and `history.json` a rolling two days of error
+  rate and link speed, one sample every five minutes.
 - Writes are throttled on purpose. `status.json` is a few kilobytes and is rewritten each cycle;
   `history.json` is appended at most every five minutes, and never grows, because it keeps the
   last 576 samples and drops the rest. The reference machine's SSD has 31% of its write endurance
@@ -560,7 +591,8 @@ not be updated either. Build a new package from a newer tag and `pkg add -f` it.
   to the page and to the mail, a counter belongs to the scraper. That directory is the default
   `node_exporter_textfile_dir` of the `os-node_exporter` plugin and it creates the directory
   itself when the service starts, so nothing is exported until you actually run node_exporter
-  (measured here).
+  (measured here). The file is taken away when the export or the plugin is switched off, so no old
+  numbers are served.
 - Neighbour identity is left to `os-lldpd` if it is installed; this plugin does not implement LLDP.
   Long-term graphing is left to whatever already collects it. This plugin owns the verdict, not
   the time series.
@@ -670,6 +702,8 @@ on `main` reaches installed firewalls when it is released, not before; with no r
 Tested by `tools/test-self-update.py`, which the checks run - releases made and signed in the test with
 throwaway keys: what is taken and refused, and what an update installs - and on an XGS 3300 through the
 *Plugins* tab, with seven other plugins: [the plugins' signed releases, measured](https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/measurements/signed-plugin-releases-2026-11-07.md).
+How a release is laid down is tested by `tools/test-copy-files.py`: each file whole, by a rename, and none of
+them where the disk has no room for all; and what the package's removal takes of a release installed over it.
 
 <!-- selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json -->
 
@@ -693,7 +727,8 @@ update, the firewall short of memory or room - is no failure: every part stays a
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
 last one is `/var/db/os-linkhealth/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
 behaves with real traffic.
 

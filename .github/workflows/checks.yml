@@ -46,6 +46,16 @@ jobs:
       - name: self-update.py takes a release only as signed
         run: python3 tools/test-self-update.py
 
+      # And how install/install.sh lays a release down: install/copy-files.sh, each file whole, and none of them
+      # where the disk has no room for all; the release keys the release holds and no other; and configd restarted
+      # though another plugin's install restarts it at that moment.
+      - name: A release's files laid down whole or not at all
+        run: python3 tools/test-copy-files.py
+
+      # install/install.sh lays src/ down whole; install/uninstall.sh names what it removes.
+      - name: Every file the installer lays down is removed by the uninstaller
+        run: sh tools/check-uninstall.sh .
+
   faceplate:
     name: chassis groups and drawing
     runs-on: ubuntu-latest
@@ -73,6 +83,27 @@ jobs:
       # runner's).
       - name: A quiet port, from the sweep to the mail and the page
         run: python3 tools/test-quiet-port.py
+
+      # When a port is mailed about and when its end is, look by look, and what becomes of a mail that
+      # the server did not take: the server is a script at the other end of a socket pair.
+      - name: Alerts, and a mail that did not go out
+        run: python3 tools/test-alerts.py
+
+      # What ifconfig, netstat and each driver's counters are taken to mean, an answer that does not
+      # come, a transceiver that was changed, two runs at once; what the page says of an answer that
+      # failed in node (the runner's).
+      - name: Readings, and those that are missing
+        run: python3 tools/test-readings.py
+
+      # The load test with stand-ins for ping and the counters: a flood nobody answers, a port that
+      # goes away under it, a ping that does not start, a worker that is gone.
+      - name: The load test, also where it can say nothing
+        run: python3 tools/test-loadtest.py
+
+      # Each script that reads config.xml, while OPNsense saves it: the file is emptied first and written
+      # when the new text is built, and what it says is waited for, not taken for the defaults.
+      - name: The configuration read while it is saved
+        run: python3 tools/test-config-read.py
 
   syntax:
     name: syntax

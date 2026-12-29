@@ -141,17 +141,20 @@ it can do.
 Identify works through `led(4)`. A driver that supports it registers one `/dev/led/<interface>`
 node per port, and writing a blink pattern to that node drives the NIC's identification LED
 through the controller's own LED register. A driver that does not register the node offers nothing
-to write to, and that port simply has no identify button — ~~there is no fallback, because the only
-other way to make a port noticeable is to disturb its traffic~~ with one exception: a Sophos XGS
+to write to, and that port has no **Blink this socket** button, with one exception: a Sophos XGS
 appliance, whose port lights are driven by its coprocessor. There the request goes to the
 coprocessor's own identify tool through os-xgs-npu - over the management link on an XGS 126 or 136
 (confirmed by eye on an XGS 136 on 2026-10-17), over the coprocessor's console on the OCTEON TX
-boards, the XGS 2100 to 3300 (~~not yet confirmed by eye~~ confirmed by eye on an XGS 3300 on 2026-10-17), and on
-an expansion module's ports there too, by the names os-xgs-npu gives them (~~not yet confirmed by eye~~
-confirmed by eye on an XGS 3300 with a 4x10G module on 2026-10-17).
-Anywhere else the only other way to make a
-port noticeable is to disturb its traffic, which this plugin will not do to find out where a socket
-is.
+boards, the XGS 2100 to 3300 (confirmed by eye on an XGS 3300 on 2026-10-17), and on an expansion
+module's ports there too, by the names os-xgs-npu gives them (confirmed by eye on an XGS 3300 with a
+4x10G module on 2026-10-17).
+
+A port that has a link and something visible behind it has a second way, **Beat this activity
+light**: one second of small pings and one second of silence, over and over, which is about a quarter
+of a megabit. It is refused on a port that is already busy, where the light would be on all the time
+anyway. A port with neither is found by plugging a cable in, or pulling it, and watching which port
+on the page changes. Any other way to make a port noticeable disturbs its traffic, which this plugin
+will not do to find out where a socket is.
 
 FreeBSD's `e1000` driver (`em`, `igb`, `igc`) and its `ixgbe` driver (`ix`) both register the
 node. On the reference machine all twenty ports have one — `igb0` through `igb17` and `ix0`,
@@ -205,6 +208,10 @@ The loss number never decides the verdict by itself.
   green nor red, and the page says how far along the count is. After an hour of that the port is
   judged on whatever it did see and says how little that was. A port that carries almost nothing
   at all never reaches a rate worth trusting whatever you do, which is what the load test is for.
+- **A failing cable on a quiet port is mailed later.** One broken frame in a thousand is a tenth of a
+  percent already, so a mail waits for two rates in a row that rest on more than a stray frame or
+  two. At 20 frames a minute that is an hour and 40 minutes, and a port with fewer than 1000 frames
+  in an hour is never mailed about for broken frames. The page shows each rate as it is measured.
 - **The flaps of a quiet port are judged at once**, because they are not counted in frames. Its
   speed is said at once as well, but it is no warning before the port carries enough to be judged. A
   device that is itself slower than the port — a printer at 100 Mbit/s, or a PC that keeps its link
@@ -222,17 +229,19 @@ The loss number never decides the verdict by itself.
 - **Flaps are counted from the system log**, because the kernel announces every link transition
   there with a time of day. If those messages are filtered out of the log, or the port has been
   flapping for longer than the log goes back, the flap count is only as complete as the log is.
+  OPNsense keeps a file a day, and each one that was written to within the hour is read, so a loss
+  before midnight counts after it.
   One loss of the link with its return is one flap. A loss that began before the hour, or before
   the log does, is counted by its return, and lines less than five seconds after the last one
   counted belong to the same event, because reseating one cable writes several of them.
   The drivers' own `local_faults` / `remote_faults` are not used for this, for the reason in the
   next bullet.
 - **A boot is not a flap.** Every boot takes each port down and up while its driver attaches,
-  and some drivers do it twice; a transition the kernel stamps within 180 seconds of its own boot
+  and some drivers do it twice; a transition the kernel stamps within 420 seconds of its own boot
   is the boot's and is not counted. Measured 2026-10-21: an XGS 136 rebooted six times in an
   hour read "failing, the link went down and came back 18 times" on a port whose link never left
   outside those boots; counted this way, once. A link the boot took down is no loss either when it
-  returns after those 180 seconds. A link that really drops in the first three
+  returns after those 420 seconds. A link that really drops in the first seven
   minutes after a boot is missed by the count - its frames are still judged.
 - **`local_faults` and `remote_faults` are not error counters.** They count link transitions,
   administrative ones included: the two healthy 10G ports on the reference machine carry 997 and

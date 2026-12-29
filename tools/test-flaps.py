@@ -21,6 +21,9 @@ log of its own, with the kernel's lines as OPNsense's log has them, and reads it
   or not in the log, stands for that loss;
 - a link that comes and goes every few seconds goes on being counted, whichever lines the debounce takes;
 - a boot's lines are no loss, nor is the late return of a link the boot took down;
+- a loss before midnight, or before the log was set aside for its size, is in another file than the last one,
+  and is counted, once; a file that was not written to since the hour began is not read;
+- a line stamped by a clock that was ahead is not counted;
 - the verdict and the mail say the losses, and warn and fail at the numbers in thresholds.json."""
 import datetime
 import os
@@ -46,10 +49,10 @@ def check(name, got, want):
     print('%s %s%s' % ('ok  ' if ok else 'FAIL', name, '' if ok else ' - got %r, want %r' % (got, want)))
 
 
-def lines(*moments, port='oxp7', uptime=90000):
+def lines(*moments, port='oxp7', uptime=90000, day=25):
     """The log's lines for moments written as '21:02:32 DOWN'; `uptime` is the kernel's own stamp on them."""
-    return ['<13>1 2026-12-25T%s+00:00 fw.example.net kernel - - [meta sequenceId="1"] <6>[%d] %s: '
-            'link state changed to %s\n' % (moment.split()[0], uptime, port, moment.split()[1])
+    return ['<13>1 2026-12-%02dT%s+00:00 fw.example.net kernel - - [meta sequenceId="1"] <6>[%d] %s: '
+            'link state changed to %s\n' % (day, moment.split()[0], uptime, port, moment.split()[1])
             for moment in moments]
 
 
@@ -103,13 +106,70 @@ check('two ports in one log', {name: (flap['count'], flap.get('losses')) for nam
 # (d) a boot
 check('a boot takes the port down and up twice', read(lines(
     '21:10:37 DOWN', '21:10:41 UP', '21:10:50 DOWN', '21:10:58 UP', uptime=50)), {})
-check('the boot takes the link down, it returns after three minutes', counted(
-    lines('21:10:40 DOWN', uptime=40) + lines('21:14:00 UP', uptime=240)), (1, 0))
+check('the boot takes the link down, it returns after eight minutes', counted(
+    lines('21:10:40 DOWN', uptime=40) + lines('21:18:00 UP', uptime=480)), (1, 0))
+check('two restarts of an appliance whose ports settle after 292 seconds', read(
+    lines('21:10:03 UP', uptime=268) + lines('21:10:04 DOWN', uptime=288) + lines('21:10:07 UP', uptime=292) +
+    lines('21:34:53 UP', uptime=269) + lines('21:34:54 DOWN', uptime=289) + lines('21:34:58 UP', uptime=292)), {})
+check('a loss eight minutes after a boot', counted(
+    lines('21:10:03 UP', uptime=268) + lines('21:14:00 DOWN', '21:14:30 UP', uptime=480)), (2, 1))
 check('a loss, a boot, a loss', counted(
     lines('21:05:00 DOWN') + lines('21:10:40 DOWN', '21:10:45 UP', uptime=40) +
     lines('21:40:00 DOWN', '21:41:00 UP', uptime=1800)), (3, 2))
 
-# (e) what is said of them: a port with 50,000 clean frames, so that the losses alone decide
+
+# (e) the files the log is kept in: one a day, and one more each time it grew too large, with latest.log as the
+# name of the last of them
+def files(now, *written, latest=-1):
+    """The losses in the hour before `now`, of files given as (name, last write, lines), and which were opened."""
+    opened = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, last, log in written:
+            path = os.path.join(tmp, name)
+            with open(path, 'w', encoding='utf-8', newline='\n') as handle:
+                handle.writelines(log)
+            os.utime(path, (last.timestamp(), last.timestamp()))
+        flaps.LOG = os.path.join(tmp, 'latest.log')
+        if latest is not None:
+            os.symlink(os.path.join(tmp, written[latest][0]), flaps.LOG)
+        tail = flaps._tail
+        flaps._tail = lambda path, limit: opened.append(os.path.basename(os.path.realpath(path))) or tail(path, limit)
+        try:
+            found = flaps.recent(THRESHOLDS['flaps']['window_seconds'], THRESHOLDS['flaps']['debounce_seconds'],
+                                 now.timestamp())
+        finally:
+            flaps._tail = tail
+    flap = found.get('oxp7') or {}
+    return (flap.get('count'), flap.get('losses')), opened
+
+
+def at(day, clock):
+    return datetime.datetime.fromisoformat('2026-12-%02dT%s+00:00' % (day, clock))
+
+
+BEFORE = lines('23:20:00 DOWN', '23:21:00 UP', '23:40:00 DOWN', '23:41:00 UP', '23:59:30 DOWN')
+AFTER = lines('00:00:30 UP', '00:05:00 DOWN', '00:06:00 UP', day=26)
+OLD = lines('23:30:00 DOWN', '23:31:00 UP', day=24)
+DAYS = (('system_20261224.log', at(24, '23:58:00'), OLD), ('system_20261225.log', at(25, '23:59:30'), BEFORE),
+        ('system_20261226.log', at(26, '00:06:00'), AFTER))
+check('three losses before midnight, one after it, and one over midnight',
+      files(at(26, '00:10:00'), *DAYS), ((8, 4), ['system_20261225.log', 'system_20261226.log']))
+check('in the first minutes of a day, the name of the last file still at the day before',
+      files(at(26, '00:00:40'), DAYS[0], DAYS[1], ('system_20261226.log', at(26, '00:00:30'), AFTER[:1]), latest=1),
+      ((6, 3), ['system_20261225.log', 'system_20261226.log']))
+check('two hours into the day: the day before is not read again',
+      files(at(26, '02:00:00'), *DAYS)[1], ['system_20261226.log'])
+check('set aside for its size', files(
+    at(25, '22:00:00'), ('system_20261225.0001.log', at(25, '21:20:00'), lines('21:10:00 DOWN', '21:11:00 UP')),
+    ('system_20261225.0002.log', at(25, '21:40:00'), lines('21:30:00 DOWN')),
+    ('system_20261225.log', at(25, '21:50:00'), lines('21:41:00 UP', '21:50:00 DOWN'))),
+    ((5, 3), ['system_20261225.0001.log', 'system_20261225.0002.log', 'system_20261225.log']))
+check('no file by its day, latest.log alone', files(at(25, '22:00:00'), ('latest.log', at(25, '21:53:00'), MEASURED),
+                                                    latest=None), ((8, 4), ['latest.log']))
+check('a clock that was four hours ahead at the boot', counted(
+    lines('21:10:00 DOWN', '21:11:00 UP') + lines('01:40:00 DOWN', '01:41:00 UP', day=26)), (2, 1))
+
+# (f) what is said of them: a port with 50,000 clean frames, so that the losses alone decide
 RECORD = {'link': {'admin_up': True, 'state': 'active', 'media': '1000baseT', 'duplex': 'full', 'downshift': False},
           'caps': [], 'counter_meta': {}, 'optics': {'present': False}}
 
