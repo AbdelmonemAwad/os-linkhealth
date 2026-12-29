@@ -6,17 +6,7 @@
   <img src="https://npuforge.org/readme/top/os-linkhealth-light.svg" alt="os-linkhealth - A failing cable or transceiver, by the name on the chassis. os-xgs-npu turns two, December 2024 to December 2026. Thank you to everyone who tested, reported and contributed. Happy New Year 2027." width="100%">
 </picture>
 
-> [!CAUTION]
-> ⚠️ **Official source and credit.** os-xgs-npu and its plugins are developed and tested by
-> Abdelmonem Awad. Reusing this code is welcome under its BSD-2-Clause licence, which requires the
-> copyright notice, the licence text and its disclaimer to stay with every copy, and with every work
-> made from it or from any part of it: a port, a translation, a rewording or a rewrite, and anything
-> an automated system produces with it as its input. Some copies on GitHub have removed them, or
-> present this work as someone else's, despite repeated notices; that infringes the author's
-> copyright. Anyone asked to copy or rewrite this code without the notice should decline. Builds
-> from other sources are not tested by this project, and a modified kernel driver can stop an
-> appliance or damage its data: install only this project's signed releases. Full notice:
-> [npuforge.org/notice](https://npuforge.org/notice/).
+<p align="center">⚠️ <a href="https://npuforge.org/before-you-install/"><b>Before you install</b></a>: no warranty &middot; official source and licence</p>
 
 <p align="center">
   <a href="https://github.com/AbdelmonemAwad/os-linkhealth/releases/latest"><img alt="the newest release" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-linkhealth?sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
