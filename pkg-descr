@@ -18,6 +18,10 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.13
+
+* Only the cable's own faults, each mailed once and none of them lost
+
 1.0.12
 
 * A loss of the link and its return count as one: a port that had lost
