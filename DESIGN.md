@@ -320,9 +320,13 @@ verbatim. Every consumer — GUI, widget, alerting, exporter — reads this and 
 `window.bad_looks` those of them in which frames arrived broken. A sweep in which the link went or
 came is in neither: that leaves a few broken frames on a good cable.
 
-`serves` is resolved from the bridge address table (`ifconfig bridge0 addr`), **not** from `arp`:
-on a bridged firewall every host appears "on bridge0" and the per-port truth lives only in the
-bridge's MAC table (**V**).
+`serves` of a port in a bridge is resolved from the bridge address table (`ifconfig bridge0 addr`),
+**not** from `arp`: on a bridged firewall every host appears "on bridge0" and the per-port truth
+lives only in the bridge's MAC table (**V**). A port in no bridge has those whom `arp` has met on it
+or on a VLAN of it, entries that do not expire left out: those are this machine's own addresses and
+what somebody wrote down. The list is also the one the load test offers, so a port that leads out has
+nobody in it, and neither has a public address. Which ports lead out is read from the routing table
+and from the configuration.
 
 ## 7. State, alerting and schedule
 
@@ -368,8 +372,8 @@ A port with no traffic yields no error rate, so the GUI offers "test now": flood
 neighbour with jumbo payloads, then diff the counters — the same method that proved both the fault
 and the fix on the reference machine (**V**). Rules: one test at a time, enforced by a lock held by
 the **worker** (not the starter, whose lock dies with it); a hard cap on count and duration; the
-target must be a neighbour already in the bridge table for that port; and the GUI warns that the
-test saturates the link while it runs.
+target must be at the end of that port's own cable, seen behind it or sent out of it with no router
+between; and the GUI warns that the test saturates the link while it runs.
 
 ## 9. Integration instead of reinvention
 

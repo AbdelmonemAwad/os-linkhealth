@@ -127,6 +127,8 @@ def answer(args):
                     ('17', 'x', '3300r1') if board[0] == '3300r1' else ('08', 'AMDA0201-0002', '136r1')))
     if tool == 'sysctl' and args[2] == 'kern.boottime':
         return '{ sec = %d, usec = 0 } Mon Sep 21 14:13:20 2026\n' % BOOT
+    if tool == 'arp':       # the machine the test is sent to was met on each port there is
+        return ''.join('? (192.0.2.10) at 02:00:00:00:00:77 on %s expires in 900 seconds [ethernet]\n' % name for name in HOST)
     return ''
 
 

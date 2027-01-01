@@ -340,6 +340,8 @@ def sweep(now=None, quiet=False):
             'mtu': port['mtu'],
             'mac': port.get('mac', ''),
             'serves': port['serves'],
+            # the one that was written on the settings tab for this port's test
+            'test_neighbour': override.get('neighbour', ''),
             'neighbour': port.get('neighbour', {}),
             'link': port['link'],
             'totals': totals,
