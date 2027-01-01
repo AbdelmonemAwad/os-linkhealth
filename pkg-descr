@@ -18,6 +18,21 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.15
+
+* On a Sophos XGS a frame that arrives broken at a front port is dropped
+  behind the socket, and the driver never sees it. The page asked the
+  driver alone, and called the port clean whatever its cable did (#88)
+* On an XGS 2100, 2300, 3100 and 3300 such a port is now judged by what
+  was counted there, which os-xgs-npu reads every five minutes: its
+  error rate, the kinds of errors, the load test and the figures for
+  node_exporter. On one bad cable the load test found 8,257 broken
+  frames of 20,007 and says failing; 1.0.14 said clean
+* On an XGS 87 to 138 those frames are not counted yet. The page says
+  so, "broken frames are not counted on this port", in a grey state of
+  its own, and no longer calls the port clean. Its speed and the losses
+  of its link are judged as before
+
 1.0.14
 
 * With the interface in Arabic an interface's name or a speed stands
