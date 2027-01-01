@@ -39,10 +39,11 @@ telemetry.
 Tested on OPNsense 26.7.4_1 / FreeBSD 15.1, on one machine: an ex-Sophos XG330 with eighteen `igb`
 ports and two `ix` ports. Everything below that says **measured here** was measured on that machine.
 Everything else comes from the FreeBSD driver sources, and is marked where it matters. On 2026-10-31
-it ran on OPNsense 26.7.8_1 on the first XGS 3300. The latest release, 1.0.15, judges the front ports of an
-XGS by what was counted at the port, and was tried on the second XGS 3300 and the XGS 136 on 2027-01-01
+it ran on OPNsense 26.7.8_1 on the first XGS 3300. 1.0.15 judges the front ports of an XGS by what was
+counted at the port, and was tried on the second XGS 3300 and the XGS 136 on 2027-01-01; the latest release,
+1.0.16, shows who is behind a port in no bridge too, and was tried on the second XGS 3300 on the same day
 ([its
-notes](https://github.com/AbdelmonemAwad/os-linkhealth/releases/tag/v1.0.15)).
+notes](https://github.com/AbdelmonemAwad/os-linkhealth/releases/tag/v1.0.16)).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#the-fault-that-produced-this-plugin">The fault that produced this plugin</a> &middot; <a href="#verdict-states">Verdict states</a> &middot; <a href="#what-a-port-can-tell-you">What a port can tell you</a> &middot; <a href="#the-page">The page</a> &middot; <a href="#the-front-panel-and-why-it-is-drawn-rather-than-photographed">The front panel, and why it is drawn rather than photographed</a> &middot; <a href="#the-load-test">The load test</a> &middot; <a href="#alerts">Alerts</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#how-it-works">How it works</a> &middot; <a href="#port-labels-and-adding-your-appliance">Port labels, and adding your appliance</a> &middot; <a href="#known-limitations">Known limitations</a> &middot; <a href="#in-the-xgs-image">In the XGS image</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#license">License</a></p>
 

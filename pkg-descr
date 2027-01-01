@@ -20,9 +20,21 @@ Plugin Changelog
 
 1.0.16
 
-* A port in no bridge shows who is behind it too, and the table fits its
-  window
-* Link Health's table: no heading is cut
+* A port that is in no bridge showed nobody under Serves, and its cable
+  could not be tested. The page now shows whom the firewall has met on
+  such a port, or on a VLAN of it (#91)
+* A port that leads out to a provider shows nobody, for the machine
+  there is the provider's. To test its cable, set a Test neighbour for
+  the port on the Settings tab: the page now offers it, which it never
+  did
+* The load test goes only to a machine at the end of the port's own
+  cable. An address that is elsewhere is refused before anything is sent
+* The table of the ports fits its window: no text lies under the
+  buttons, an address stands in one piece, the fourth button is there,
+  and no heading is cut. In a narrow window the transceiver and the MAC
+  address are read on the port's own tab. A column you hide stays hidden
+* On a page in another language the kinds of errors, such as "receive
+  errors", stood in English. A translation covers them now
 
 1.0.15
 
