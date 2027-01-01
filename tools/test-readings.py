@@ -30,6 +30,7 @@ tools of FreeBSD 14 and 15 print. What is held:
 - a page whose answer failed says so, and not that nothing was measured yet (in node, where it is installed)."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -381,6 +382,7 @@ else:
 let said = '', cleared = 0, status_doc = {ports: []}, current_port = null, answer = null;
 const $ = (id) => ({text: (words) => { said = id + ' ' + words; }, bootgrid: () => { cleared += 1; }});
 const render_summary = () => { said = 'the ports'; }, fill_detail_picker = () => {}, port_rows = () => [];
+const fill_summary = (line, parts) => line.text(parts.join(' '));
 const ajaxGet = (url, data, done) => done(answer[0], answer[1]);
 """ + page[start:page.index('        function find_port(iface) {', start)] + r"""
 const out = [];
@@ -401,6 +403,15 @@ process.stdout.write(JSON.stringify(out));
                  'so give it one cycle.')
     check('a script that gave nothing, nothing measured yet, no answer, the ports', json.loads(run.stdout or '[]'),
           [[UNREAD, 0], [UNWRITTEN, 1], [UNREAD, 0], ['the ports', 1]])
+
+# An Arabic page: a line of its own direction begins at the side the page begins at, and a form's row keeps the page's
+# direction, or a field covers its own name.
+with open(VIEW, encoding='utf-8') as handle:
+    STYLE = handle.read().split('<style>', 1)[1].split('</style>', 1)[0]
+check('the style turns with the page',
+      [bool(re.search(r'unicode-bidi: plaintext;\s+text-align: start;\s+(/\*[^*]*\*/\s+)?text-align: -webkit-match-parent;'
+                      r'\s+text-align: match-parent;', STYLE)),
+       bool(re.search(r'\.tab-pane tr\[id\^="row_"\] > td \{\s+unicode-bidi: isolate;', STYLE))], [True, True])
 
 shutil.rmtree(WORK, ignore_errors=True)
 print('%d failure(s)' % failures if failures else 'all passed')
