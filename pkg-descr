@@ -18,6 +18,19 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.14
+
+* With the interface in Arabic an interface's name or a speed stands
+  under the value it belongs to. It stood at the far side of the column
+* The number of ports with a link reads "6 / 17" there. It was written
+  "17 / 6". The line over the ports and the front panel runs the way the
+  page does
+* In a narrow window a field no longer covers the end of its own name
+  there
+* The folder of the menu entry can be read by every user after an
+  install from a page too. A web GUI that runs as another user than root
+  would not have shown the entry
+
 1.0.13
 
 * A good cable no longer reads "failing" for frames a busy firewall had
