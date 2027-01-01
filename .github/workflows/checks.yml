@@ -100,6 +100,11 @@ jobs:
       - name: The load test, also where it can say nothing
         run: python3 tools/test-loadtest.py
 
+      # The front ports of an XGS, whose driver never sees a broken frame: what was counted at the port itself,
+      # read every five minutes, and a port that nobody counts.
+      - name: The front ports of an XGS
+        run: python3 tools/test-front-ports.py
+
       # Each script that reads config.xml, while OPNsense saves it: the file is emptied first and written
       # when the new text is built, and what it says is waited for, not taken for the defaults.
       - name: The configuration read while it is saved

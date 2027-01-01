@@ -56,9 +56,9 @@ Capability is detected **per port** as seven independent flags. A "tier" is only
 | Flag | Meaning | How it is detected |
 |---|---|---|
 | `LINK` | link state is readable | always true |
-| `NETSTAT` | aggregate in/out error counters | always true (`netstat -I <if> -b`) |
+| `NETSTAT` | aggregate in/out error counters | always true (`netstat -I <if> -b`), but for an XGS's front port whose broken frames nothing has counted |
 | `MEDIA_LADDER` | the list of media the PHY advertises | `ifconfig -m` printed a `supported media` block |
-| `COUNTERS` | per-cause hardware counters | the driver appears in `drivers.json` **and** one probe OID answers |
+| `COUNTERS` | per-cause hardware counters | the driver appears in `drivers.json` **and** one probe OID answers; on an XGS's front port, a reading of os-xgs-npu's no older than 15 minutes |
 | `OPTICS_INVENTORY` | module type/vendor/PN/SN | `ifconfig -v` printed a `plugged:` line |
 | `OPTICS_DOM` | temperature, voltage, power, bias | `ifconfig -v` also printed a `module temperature:` line |
 | `IDENTIFY_LED` | a light on this socket can be made to blink | `/dev/led/<if>` exists **and** no verified chassis group says the light is not wired; or the chassis group says `identify: coprocessor` and os-xgs-npu can reach the coprocessor |
@@ -135,6 +135,7 @@ and watch which row goes down.
 | `ifconfig -vm` | link, media, **supported media ladder**, description, driver name, SFP block | 0.39–0.41 s |
 | `sysctl dev.<tree>` once per driver tree | every per-port counter | 0.11 s |
 | `netstat -i -b -n -W` (text, not JSON) | Ipkts/Ierrs/Opkts/Oerrs/bytes | negligible |
+| `/var/db/os-xgs-npu/portstats.json`, a file | what arrived whole and broken at each front port of an XGS 2100 to 3300 | negligible |
 
 `-v` and `-m` are disjoint: `-v` prints the SFP block but no media ladder, `-m` prints the ladder
 but no SFP block (**V**). Both are required. `netstat --libxo json` is **not** usable: it emits two
@@ -157,6 +158,7 @@ counter plus its severity class, because the trees differ in shape as well as in
 | `mlx4en`, `axgbe`, `qlnxe` | none: the driver's total alone | full (they implement `SIOCGI2C`) |
 | `bge`, `bce` | full, CamelCase | none |
 | `re`, `rge`, most consumer NICs | none | none |
+| `oxp`, `npup` (a Sophos XGS's front ports) | not the driver's: the switch chip's and the coprocessor's MACs', from os-xgs-npu's `portstats.json` (`front_ports`) | none here |
 | virtual (`vtnet`, `vmx`, `lagg`, `bridge`, `vlan`) | none — skipped entirely | none |
 
 Counter classes, as shipped in `drivers.json`:
@@ -191,6 +193,7 @@ Evaluated per port, per window. `frames` = frames received in the window.
 | `down` | link not active | "link is down" |
 | `disabled` | administratively down | "port is disabled" |
 | `idle` | a link, `frames < min_frames` (default 1000) and fewer than 3 flaps | "not enough traffic to judge" — **never green, never red** |
+| `unknown` | a link, nothing counts the frames that arrive broken, and no other rule fires | "broken frames are not counted on this port" — **never green, never red** |
 | `ok` | error rate 0 and no other rule fires | "clean" |
 | `watch` | rate ≥ 10 ppm | "a few frames are being corrupted (N ppm)" |
 | `warn` | rate ≥ 100 ppm, or a downshift, or ≥ 3 flaps in an hour | "PortA3 is negotiating 100M on a 1G link" |

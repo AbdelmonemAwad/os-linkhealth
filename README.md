@@ -114,6 +114,7 @@ frames, over that window alone.
 | `down` | the link is not active | "no cable, or nothing answering at the other end" |
 | `disabled` | the port is administratively down | "port is switched off in the configuration" |
 | `idle` | the port has a link, and it is the first window for it, or it is still gathering frames towards `min_frames` (default 1000), or an hour of gathering did not reach it — and there are fewer than 3 flaps in an hour | "measuring: 84 of 1,000 frames so far, over 3 min" |
+| `unknown` | the port has a link, and nothing counts the frames that arrive broken there | "broken frames are not counted on this port" |
 | `ok` | no rule fired | "clean — 51,092 frames, no errors" |
 | `watch` | 10 ppm or more | "a few frames are being corrupted (14 per million)" |
 | `warn` | 100 ppm or more, **or** a downshift, **or** collisions on a full-duplex link, **or** 3 or more flaps in an hour | "negotiated 100 Mbit/s where the port supports 1 Gbit/s — usually a broken pair in the cable" |
@@ -122,6 +123,12 @@ frames, over that window alone.
 `idle` is deliberately neither green nor red. A port with no traffic has not been proved good and
 has not been proved bad, and saying otherwise is the fastest way to make the page worthless. That
 is what the load test is for.
+
+`unknown` is grey for another reason. On the front ports of a Sophos XGS a frame that arrives broken is
+dropped behind the socket, before the firewall sees it, so the driver's own error total stays at 0
+whatever the cable does. Where nothing else has counted those frames there is no error rate, and the
+page does not call the port clean, however much it carries. Its speed and its flaps are judged like any
+other port's. [docs/limits.md](docs/limits.md) says on which models that is.
 
 A small window is not thrown away, though — it is added to the one before it, and the error rate
 waits until there are enough frames to mean something. This machine has gigabit ports carrying a
@@ -171,9 +178,9 @@ only be a label.
 | Flag | Meaning | How it is detected |
 | --- | --- | --- |
 | `LINK` | link state is readable | always |
-| `NETSTAT` | aggregate in/out error counters | always (`netstat -i -b -n -W`, read once for the whole machine) |
+| `NETSTAT` | aggregate in/out error counters | always (`netstat -i -b -n -W`, read once for the whole machine), but for a front port of a Sophos XGS whose broken frames nothing has counted |
 | `MEDIA_LADDER` | the list of media the PHY advertises, which is what makes downshift detectable | `ifconfig -m` printed a `supported media` block |
-| `COUNTERS` | per-cause hardware counters (CRC, alignment, symbol, length, …) | the driver is in `drivers.json` **and** one probe OID answers |
+| `COUNTERS` | per-cause hardware counters (CRC, alignment, symbol, length, …) | the driver is in `drivers.json` **and** one probe OID answers; on the front ports of a Sophos XGS, os-xgs-npu has read the port's counters in the last 15 minutes |
 | `IDENTIFY_LED` | this socket's own LED can be made to blink, which is what turns a drawn layout from a claim into something somebody has checked | `/dev/led/<interface>` exists, which is the driver's own answer; or, on a Sophos XGS appliance, its chassis group says `identify: coprocessor` and os-xgs-npu can reach the coprocessor (`npu-run.sh`, or the management link) |
 | `OPTICS_INVENTORY` | module type, vendor, part number, serial number | `ifconfig -v` printed a `plugged:` line |
 | `OPTICS_DOM` | temperature, voltage, receive power, transmit bias | `ifconfig -v` also printed a `module temperature:` line |
@@ -200,6 +207,7 @@ name, which is also how `drivers.json` is keyed. That is not always the module n
 | `mlxen` | none read — its counters hang off `hw.mlxen`, and the plugin reads `dev.` | full, as above | link state, aggregate errors, media ladder |
 | `bge`, `bce` | yes — CamelCase names, from the driver source as well | none | link state, aggregate errors, media ladder |
 | `re`, `rge`, `axgbe`, `qlnxe`, USB adapters (`ue`, `axge`, `ure`), most consumer NICs | none | none | link state, aggregate errors, media ladder |
+| `oxp`, `npup`: the front ports of a Sophos XGS, with os-xgs-npu | XGS 2100, 2300, 3100 and 3300: yes — counted behind the socket, by the switch chip or by the coprocessor's own MAC, and read every five minutes. XGS 87 to 138: none | none here; they stand on **XGS: Transceivers** | link state, media ladder |
 | anything not in `drivers.json` | none | only if `ifconfig -v` prints the block | link state, aggregate errors, media ladder |
 | guest NICs: `vtnet`, `vmx`, `hn`, `xn` | none | none | link state and aggregate errors — kept on the page, but there is no cable behind them to diagnose |
 | virtual: `lagg`, `vlan`, `bridge`, `wg`, `ovpn`, `lo`, … | not applicable | not applicable | skipped entirely — they carry no cable of their own, and judging them would double-count the members that do |
@@ -371,6 +379,10 @@ What it counts against the cable is what the verdict counts, the frames that arr
 the firewall had no room for during the flood are not among them. Where nobody answered at all,
 nothing was measured, and the test says that and calls no cable clean.
 
+On a front port of a Sophos XGS the counters are read anew before the flood and once more after it,
+which takes some seconds longer. A port whose broken frames nothing counts is not flooded at all, and
+the page says why.
+
 It is deliberately fenced in: one test at a time on the whole firewall, enforced by a lock the
 worker holds; a hard cap on both the packet count and the duration (20,000 packets and 180
 seconds by default, with an 8,972-byte payload where the MTU allows a jumbo frame and 1,472 bytes
@@ -389,18 +401,20 @@ watch as well; it is **off by default**, because running both mails every fault 
 
 What keeps the mailbox usable:
 
-- only `warn` and `fail` are mailed at all — a dark port, a disabled port and an `idle` one are
-  shown on the page and never put in your inbox;
+- only `warn` and `fail` are mailed at all — a dark port, a disabled port, an `idle` and an `unknown`
+  one are shown on the page and never put in your inbox;
 - a fault has to persist for **two consecutive windows** before it alerts, so one noisy minute is
   not a mail. A port that gathers its frames for longer than a minute has an error rate only now and
   then, so there it takes two rates in a row: 2,000 frames, which are 7 minutes at 300 frames a
   minute and an hour and 40 minutes at 20. Broken frames must have come in five of those minutes, or
-  in each of them, so a stray frame or two in a thousand are not a mail either;
+  in each of them, so a stray frame or two in a thousand are not a mail either. On the front ports of a
+  Sophos XGS a window is one reading of their counters, five minutes, and it takes two readings in a row;
 - **one mail per port per cooldown** (6 hours by default) for as long as the fault is there, except
   that a port getting worse — `warn` to `fail` — is mailed immediately rather than waiting the
   cooldown out. A port too quiet to be judged at every look is mailed about once;
 - a **recovery mail** when a port is clean again. When it goes so quiet that it can no longer be
-  judged, or its cable is pulled, or it is switched off, one mail after an hour of that gives this
+  judged, or its cable is pulled, or it is switched off, or its broken frames are no longer counted,
+  one mail after an hour of that gives this
   as the reason instead, because the fault you were told about is no longer being measured and
   nobody found the port clean. A port that keeps losing its link has not recovered while the link is
   away again;
@@ -556,6 +570,11 @@ not be updated either. Build a new package from a newer tag and `pkg add -f` it.
   prints the ladder but no SFP block — so both are needed (measured here). Where `ifconfig` or
   `netstat` gives no answer, the last reading stays as it is, with its time, and the system log says
   so.
+- A frame that arrives broken at a front port of a Sophos XGS never reaches the host. What the switch chip
+  and the coprocessor's MACs counted there is read from `/var/db/os-xgs-npu/portstats.json`, which
+  os-xgs-npu writes every five minutes on the XGS 2100 to 3300, and takes the place of the driver's two
+  numbers. Between two readings the last window stands and counts as one look; a reading older than 15
+  minutes is not used.
 - The aggregates are read from netstat's text output rather than from `--libxo json`, and the
   reason is narrow enough to be worth stating exactly: add `-d` and the JSON object for an
   interface carries the key `dropped-packets` **twice** — once for input drops and once for
@@ -582,7 +601,8 @@ not be updated either. Build a new package from a newer tag and `pkg add -f` it.
   `node_exporter_textfile_dir` of the `os-node_exporter` plugin and it creates the directory
   itself when the service starts, so nothing is exported until you actually run node_exporter
   (measured here). The file is taken away when the export or the plugin is switched off, so no old
-  numbers are served.
+  numbers are served. A port whose broken frames nothing counts has no error lines in it, for a 0 would
+  say that none came.
 - Neighbour identity is left to `os-lldpd` if it is installed; this plugin does not implement LLDP.
   Long-term graphing is left to whatever already collects it. This plugin owns the verdict, not
   the time series.

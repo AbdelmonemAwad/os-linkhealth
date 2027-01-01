@@ -104,7 +104,7 @@ from collector import config_root
 CONFIG = '/conf/config.xml'
 RTL_LANGUAGES = ('ar', 'fa', 'he', 'ur')
 ALERTING_STATES = ('warn', 'fail')
-CLEAN_STATES = ('ok', 'idle')
+CLEAN_STATES = ('ok', 'idle', 'unknown')
 # What only a look with enough frames for a rate can find, and so only such a look can take back.
 BROKEN_FRAMES = ('errors_warn', 'errors_fail', 'duplex')
 # What a port says that has carried too little for one.
@@ -113,6 +113,8 @@ UNMEASURED = ('quiet', 'down', 'disabled')
 PROOF_LOOKS = 5
 # What the memory holds of the mails that went out about a port.
 ALERTED = ('alerted_state', 'alerted_at', 'slow', 'ended_at', 'returned')
+# A port whose broken frames nobody counts any more has been unmeasured for this long before that ends a fault.
+UNMEASURED_SECONDS = 3600
 # A mail the server did not take is tried again after this long, then twice as long each time.
 RETRY_SECONDS = 300
 RETRY_LONGEST = 3600
@@ -124,14 +126,15 @@ LOCALE_DIR = '/usr/local/share/locale'
 DOMAIN = 'OPNsense'
 LOCALE_NAME = re.compile(r'^[a-z]{2}(_[A-Z]{2})?$')
 
-# The short word the port grid puts in its Verdict column. Seven states, the
-# seven in the design, and a state outside them is printed as it arrives -
-# which is what the page does with an unknown state as well.
+# The short word the port grid puts in its Verdict column. Eight states, the
+# eight in the design, and a state outside them is printed as it arrives -
+# which is what the page does with a state it does not know as well.
 VERDICT_TEXT = {
     'down': 'down',
     'disabled': 'disabled',
     'idle': 'no traffic',
     'ok': 'clean',
+    'unknown': 'unknown',
     'watch': 'watch',
     'warn': 'warning',
     'fail': 'failing',
@@ -152,6 +155,7 @@ REASON_TEXT = {
     'baseline': 'first look at this port - measuring from here',
     'disabled': 'port is switched off in the configuration',
     'not_watched': 'this port is not being watched',
+    'uncounted': 'broken frames are not counted on this port',
     'down': 'no cable, or nothing answering at the other end',
     'errors_fail': '{percent}% of received frames were corrupted ({causes})',
     'errors_warn': '{ppm} corrupted frames per million ({causes})',
@@ -465,16 +469,24 @@ def _age(then, now):
     return now - then if then and then <= now else float('inf')
 
 
-def _silent(port, options):
+def _silent(port, options, uncounted=0):
     """Whether an hour has gone by in which nothing could be measured on this port.
 
     It carried too few frames for a rate, or its cable is out, or it was switched
-    off, and its link did not keep going away either, which needs no frames.
+    off, or what counts the broken ones of an XGS's front port has not been read
+    for so long (`uncounted`, in seconds), and its link did not keep going away
+    either, which needs no frames.
     """
     window = port.get('window') or {}
-    return (bool(window.get('ready')) and not window.get('rated') and
-            any(code in UNMEASURED for code in _codes(port)) and
+    unmeasured = bool(window.get('ready')) and any(code in UNMEASURED for code in _codes(port))
+    return ((unmeasured or uncounted >= UNMEASURED_SECONDS) and not window.get('rated') and
             (port.get('flaps') or {}).get('losses', 0) < int(options.get('flap_warn', 3)))
+
+
+def _carried(window, options):
+    """Whether the port carried enough to be judged: for a rate, or for one where nobody counts broken frames."""
+    return bool(window.get('rated')) or (not window.get('counted', True) and
+                                         window.get('rx_frames', 0) >= int(options.get('min_frames', 1000)))
 
 
 def _rates(port, run, needed):
@@ -487,9 +499,12 @@ def _rates(port, run, needed):
     the same state (`same`), and in how many windows they were gathered, with
     broken frames in how many. It is empty again after `needed` of them in a row
     without any.
+
+    A window that stood at the look before already is no second word on the port.
+    An XGS's front port is read every five minutes and looked at every minute.
     """
     window = port.get('window') or {}
-    if not window.get('rated'):
+    if not window.get('rated') or window.get('held'):
         return run
     state, codes = port['verdict']['state'], _codes(port)
     if any(code in BROKEN_FRAMES for code in codes):
@@ -535,9 +550,10 @@ def decide(status, previous, options, now=None):
         state = port['verdict']['state']
         seen = memory.get(key) or {}
         window = port.get('window') or {}
-        streak = seen.get('streak', 0) + 1 if seen.get('state') == state else 1
+        held = bool(window.get('held'))     # the window of the look before, still standing
+        streak = seen.get('streak', 0) + (not held) if seen.get('state') == state else 1
         run = _rates(port, seen.get('run') or {}, needed)
-        proven = (bool(window.get('rated')) and run.get('bad', 0) >= needed and
+        proven = (bool(window.get('rated')) and not held and run.get('bad', 0) >= needed and
                   run['bad_looks'] >= max(1, min(run['looks'], PROOF_LOOKS)))
 
         # A quiet port has an error rate only in the look that completes its
@@ -545,8 +561,11 @@ def decide(status, previous, options, now=None):
         # losses and for its rate, and idle and ok by turns once that is mended:
         # one fault and one end of it, though no two looks have the same state.
         kind = _kind(state)
-        if kind == 'fault' and window.get('looks', 0) > 1 and not proven and _by_rate_alone(port):
-            kind = 'unproven'  # its rate alone, gathered over many looks: that is no second look at a fault
+        if kind == 'fault' and not proven and _by_rate_alone(port):
+            if window.get('looks', 0) > 1 or 'held' in window:
+                # its rate alone, gathered over many looks or standing since the last one: that is no second
+                # look at a fault, and a fault it has been proven to be it stays
+                kind = 'fault' if held and seen.get('kind') == 'fault' else 'unproven'
         spell = seen.get('spell', seen.get('streak', 0)) + 1 \
             if seen.get('kind', _kind(seen.get('state'))) == kind else 1
 
@@ -564,7 +583,9 @@ def decide(status, previous, options, now=None):
             'ended_at': seen.get('ended_at'),
             'returned': seen.get('returned', False),
         }
-        silent = _silent(port, options)
+        if not window.get('counted', True):
+            entry['uncounted_since'] = seen.get('uncounted_since') or now
+        silent = _silent(port, options, _age(entry['uncounted_since'], now) if 'uncounted_since' in entry else 0)
         # One that comes and goes ends after a cooldown without it, any other at once. A speed that was
         # mailed about is not over while the link still has it, also where the port has gone quiet and it
         # is no warning any more.
@@ -581,7 +602,7 @@ def decide(status, previous, options, now=None):
                 if not entry['alerted_at']:
                     entry['returned'] = _age(entry['ended_at'], now) < cooldown
                 faults.append(port)
-                entry.update(alerted_state=state, alerted_at=now, slow=slow and bool(window.get('rated')))
+                entry.update(alerted_state=state, alerted_at=now, slow=slow and _carried(window, options))
         elif (entry['alerted_state'] in ALERTING_STATES and spell >= needed and over and
               (silent or (state in CLEAN_STATES and not run))):
             if options.get('send_recovery', True):
@@ -669,7 +690,7 @@ def compose(status, faults, recoveries, language='default'):
     for port in list(faults) + list(recoveries):
         verdict = port['verdict']
         colour = {'fail': '#c0392b', 'warn': '#e67e22', 'watch': '#f1c40f',
-                  'down': '#888', 'disabled': '#888'}.get(verdict['state'], '#27ae60')
+                  'down': '#888', 'disabled': '#888', 'unknown': '#888'}.get(verdict['state'], '#27ae60')
         where = port.get('name') or ''
         serves = ', '.join(port.get('serves') or [])
         under = [html.escape('%s (%s)' % (where, port['if']) if where else port['if'])]

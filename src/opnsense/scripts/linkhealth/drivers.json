@@ -219,6 +219,34 @@
     "comment": "Known to expose no usable per-cause counters. Ports on these drivers still get link state, the media ladder and the netstat error totals, which is enough to raise an alarm - just not to name the cause. USB adapters (ue) belong here too: they have a real cable, so they are worth watching even though the driver counts nothing.",
     "drivers": ["re", "rge", "rl", "alc", "ale", "ae", "jme", "sk", "msk", "nfe", "vge", "vr", "xl", "dc", "fxp", "axgbe", "qlnxe", "ue", "cdce", "axe", "axge", "ure"]
   },
+  "front_ports": {
+    "comment": [
+      "The front ports of a Sophos XGS appliance, on os-xgs-npu's drivers: a family without counters of its",
+      "own on the host. A frame that arrives broken is dropped behind the socket, by the switch or by the",
+      "coprocessor's own MAC, so the driver never sees one and its error total stays at 0 whatever arrives.",
+      "Those two count them, and os-xgs-npu reads their counters every five minutes on the XGS 2100 to 3300",
+      "(/var/db/os-xgs-npu/portstats.json). The names here are the ones that file gives them. Where it holds",
+      "no reading of a port, the page says that broken frames are not counted there and calls nothing clean.",
+      "",
+      "good is what adds up to the frames that arrived whole: the switch's three kinds, or the MAC's one."
+    ],
+    "drivers": ["oxp", "npup"],
+    "good": [["in_unicast", "in_broadcast", "in_multicast"], ["in_frames"]],
+    "counters": {
+      "in_fcs_err":   { "class": "cable",  "label": "CRC errors" },
+      "in_rx_err":    { "class": "cable",  "label": "receive errors" },
+      "in_undersize": { "class": "cable",  "label": "undersized frames" },
+      "in_fragments": { "class": "cable",  "label": "fragmented frames" },
+      "in_oversize":  { "class": "cable",  "label": "oversized frames" },
+      "in_jabber":    { "class": "cable",  "label": "jabber frames" },
+      "in_errors":    { "class": "cable",  "label": "receive errors" },
+      "collisions":   { "class": "duplex", "label": "collisions" },
+      "late":         { "class": "duplex", "label": "late collisions" },
+      "excessive":    { "class": "duplex", "label": "excessive collisions" },
+      "in_discards":  { "class": "load",   "label": "receive discards" },
+      "in_fifo_drop": { "class": "load",   "label": "receive overflow" }
+    }
+  },
   "hypervisor": {
     "comment": "There is no cable behind these, but a firewall running as a guest should not be shown an empty page. They are watched for link state and for the driver's error totals, and the GUI says plainly that no cable exists to diagnose.",
     "drivers": ["vtnet", "vmx", "hn", "xn", "em_vf", "vgb"]

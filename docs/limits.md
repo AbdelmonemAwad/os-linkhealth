@@ -97,7 +97,34 @@ If the faceplate has more jacks than that, the extra jacks are behind a switch c
 reference machine it prints 20 against 20 jacks, which is why that machine is judged per cable.
 
 **Where the number lives:** the internal switch chip usually has no management interface at all.
-If yours does, that is where per-jack counters would be.
+If yours does, that is where per-jack counters would be. A Sophos XGS is such a case, and there each
+front port is an interface of its own: the next section.
+
+---
+
+## No count of broken frames on the front ports of a Sophos XGS 87 to 138
+
+On a Sophos XGS with os-xgs-npu each front port is an interface of its own, `oxp0` or `npup1`, but it
+is not a network card of its own. Behind the sockets stand a switch chip and the appliance's
+coprocessor, and a frame that arrives broken is dropped there, before the firewall sees it. The
+driver's error total stays at 0 whatever the cable does.
+
+On an XGS 2100, 2300, 3100 and 3300 os-xgs-npu reads every five minutes what the switch chip and the
+coprocessor counted, and these ports are judged by that: a fault shows within five minutes instead of
+one, and is mailed about at the second reading in a row.
+
+On an XGS 87, 107, 116, 126, 136 and 138 those counters are not read: reading them disturbed the
+coprocessor's own work on the same bus, and it then reported ports down that were up. So there the page
+says **broken frames are not counted on this port**, in grey, and offers no number: not clean, and not
+a fault either. The same stands on any front port whose counters were not read for 15 minutes. Release
+1.0.14 and older took the driver's 0 for a count and called such a port clean.
+
+What these ports are judged by all the same is their speed and the losses of their link, which is where
+a broken pair in a copper cable shows first.
+
+**How to check a cable there:** put it into another appliance, or into a computer whose network card
+counts, and look at its errors. If the speed of the port is below what both ends can do, change the
+cable first.
 
 ---
 

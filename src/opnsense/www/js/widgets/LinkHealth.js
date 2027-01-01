@@ -118,8 +118,8 @@ export default class LinkHealth extends BaseTableWidget {
     async onMarkupRendered() {
         /* Translations reach the widget after the constructor has run, so the table of verdict
            states is built here. The ranks are the sort order of the list, and they are exactly
-           the ranks the full page sorts by - fail, warn, watch, ok, idle, down, disabled - for
-           the reason the page gives: the four judged states come before the three that are not a
+           the ranks the full page sorts by - fail, warn, watch, ok, unknown, idle, down, disabled - for
+           the reason the page gives: the four judged states come before the four that are not a
            judgement, and a port that is merely dark sinks to the bottom because a dark port is
            usually a socket nobody has plugged into. On the reference machine thirteen of the
            twenty ports are down on an ordinary day, and a widget that floated all thirteen above
@@ -153,16 +153,20 @@ export default class LinkHealth extends BaseTableWidget {
                 rank: 3, icon: 'fa-circle', fill: 0.3,
                 iconColour: 'text-success', textColour: 'text-muted', label: this.translations.state_ok
             },
-            idle: {
+            unknown: {
                 rank: 4, icon: 'fa-circle', fill: 0.18,
+                iconColour: 'text-muted', textColour: 'text-muted', label: this.translations.state_unknown
+            },
+            idle: {
+                rank: 5, icon: 'fa-circle', fill: 0.18,
                 iconColour: 'text-muted', textColour: 'text-muted', label: this.translations.state_idle
             },
             down: {
-                rank: 5, icon: 'fa-circle', fill: 0,
+                rank: 6, icon: 'fa-circle', fill: 0,
                 iconColour: 'text-muted', textColour: 'text-muted', label: this.translations.state_down
             },
             disabled: {
-                rank: 6, icon: 'fa-circle', fill: 0,
+                rank: 7, icon: 'fa-circle', fill: 0,
                 iconColour: 'text-muted', textColour: 'text-muted', label: this.translations.state_disabled
             }
         };
@@ -326,11 +330,12 @@ export default class LinkHealth extends BaseTableWidget {
 
         const verdict = [`<span class="${style.textColour}">${this._escape(style.label)}</span>`];
 
-        /* A rate is a judgement, and three of the states are explicitly not one. An idle port has
+        /* A rate is a judgement, and four of the states are explicitly not one. An idle port has
            not been cleared of anything - the design says it is never green and never red - so the
-           handful of parts per million a few hundred frames can produce stays off the line, and a
-           dark port has no window to have a rate over at all. */
-        if (state !== 'idle' && state !== 'down' && state !== 'disabled') {
+           handful of parts per million a few hundred frames can produce stays off the line, a
+           dark port has no window to have a rate over at all, and of an unknown one nobody counted
+           the frames that arrived broken. */
+        if (state !== 'idle' && state !== 'down' && state !== 'disabled' && state !== 'unknown') {
             const rate = this._errorRate(this._ppm(port));
             if (rate !== '') {
                 verdict.push(`<span dir="ltr" class="${style.textColour}">${rate}</span>`);
