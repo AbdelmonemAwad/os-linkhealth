@@ -64,13 +64,21 @@
             return port !== null && port !== undefined && has_capability(port, 'IDENTIFY_LED');
         }
 
+        /* Who a port can send test traffic to: the address set for it first, then those seen behind it. */
+        function test_targets(port) {
+            const typed = port.test_neighbour || '';
+            return (typed === '' ? [] : [typed]).concat($.grep(port.serves || [], function (address) {
+                return address !== typed;
+            }));
+        }
+
         /* The activity light needs a link and somebody answering behind the port: a frame
            addressed to nobody never reaches the wire, and a socket nobody answers stays as
            dark as it was. Both facts are already in the measurement. */
         function can_flicker(port) {
             return port !== null && port !== undefined
                 && ((port.link || {}).state === 'active')
-                && ((port.serves || []).length > 0);
+                && (test_targets(port).length > 0);
         }
 
         function identify_title(label) {

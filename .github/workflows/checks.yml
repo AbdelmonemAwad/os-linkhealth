@@ -100,6 +100,11 @@ jobs:
       - name: The load test, also where it can say nothing
         run: python3 tools/test-loadtest.py
 
+      # Who is behind a port, in a bridge, on its own and on its VLANs, and whom its cable test may flood:
+      # nobody on a port that leads out, and never a machine that is not at the end of its cable.
+      - name: Who is behind a port
+        run: python3 tools/test-serves.py
+
       # The front ports of an XGS, whose driver never sees a broken frame: what was counted at the port itself,
       # read every five minutes, and a port that nobody counts.
       - name: The front ports of an XGS

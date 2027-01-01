@@ -210,6 +210,6 @@
         <label>Test neighbour</label>
         <type>text</type>
         <hint>192.168.1.10</hint>
-        <help>The address the cable test floods, which has to be a device reached through this port. Leave empty to pick one from the bridge table when the test is started.</help>
+        <help>The address the cable test floods, which has to be a device reached through this port. Leave empty to pick one of those seen behind the port when the test is started. A port that leads out to a provider shows nobody, so it is tested only with an address set here.</help>
     </field>
 </form>

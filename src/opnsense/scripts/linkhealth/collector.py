@@ -59,6 +59,7 @@
     verdict.py judges it.
 """
 
+import ipaddress
 import json
 import os
 import re
@@ -158,6 +159,7 @@ def parse_ifconfig(text):
                 'driver': '',
                 'description': '',
                 'ether': '',
+                'vlan_on': '',
                 'optics': None,
             }
             interfaces[name] = current
@@ -184,6 +186,10 @@ def parse_ifconfig(text):
             current['description'] = stripped[len('description: '):].strip()
         elif stripped.startswith('ether '):
             current['ether'] = stripped.split()[1].lower()
+        elif stripped.startswith('vlan: '):
+            # "vlan: 20 vlanproto: 802.1q vlanpcp: 0 parent interface: igb0"
+            match = re.search(r'parent interface: (\S+)', stripped)
+            current['vlan_on'] = match.group(1) if match else ''
         elif stripped.startswith('media: '):
             current['media_raw'] = stripped[len('media: '):].strip()
             # "Ethernet autoselect (10Gbase-SR <full-duplex,rxpause,txpause>)"
@@ -332,6 +338,16 @@ def read_descriptions():
     return names
 
 
+def cable_of(name, interfaces):
+    """The port whose cable an interface uses: a VLAN's port, and every other interface itself."""
+    for _ in range(4):      # a VLAN may be on a VLAN
+        below = interfaces.get(name, {}).get('vlan_on')
+        if not below:
+            break
+        name = below
+    return name
+
+
 def read_bridge_map(interfaces):
     """Which MAC addresses have been seen behind which port."""
     behind = {}
@@ -341,18 +357,71 @@ def read_bridge_map(interfaces):
         for line in _run(['/sbin/ifconfig', name, 'addr']).splitlines():
             fields = line.split()
             if len(fields) >= 3 and ':' in fields[0]:
-                behind.setdefault(fields[2], set()).add(fields[0].lower())
+                behind.setdefault(cable_of(fields[2], interfaces), set()).add(fields[0].lower())
     return behind
 
 
 def read_arp():
-    """MAC -> IP, so a port can be described by the host behind it."""
-    hosts = {}
+    """(MAC -> IP, interface -> addresses): who is behind a MAC, and who was met on each interface.
+
+    An entry that does not expire is this machine's own address, or one that somebody wrote down. Neither
+    says that a machine is there.
+    """
+    hosts, met = {}, {}
     for line in _run(['/usr/sbin/arp', '-an']).splitlines():
-        match = re.search(r'\((\d+\.\d+\.\d+\.\d+)\) at ([0-9a-f:]{17})', line)
+        match = re.search(r'\((\d+\.\d+\.\d+\.\d+)\) at ([0-9a-f:]{17})(?: on (\S+) expires in)?', line)
         if match:
             hosts.setdefault(match.group(2).lower(), match.group(1))
-    return hosts
+            if match.group(3):
+                met.setdefault(match.group(3), []).append(match.group(1))
+    return hosts, met
+
+
+def read_outward():
+    """The interfaces that lead out of the house, or None where the configuration could not be read.
+
+    Those with the default route or an upstream gateway, and those that are given their address from outside.
+    """
+    out = set()
+    for family in ('-inet', '-inet6'):
+        match = re.search(r'^\s*interface: (\S+)', _run(['/sbin/route', '-n', 'get', family, 'default']), re.M)
+        if match:
+            out.add(match.group(1))
+    try:
+        root = config_root(CONFIG_XML)
+    except Exception:
+        return None
+    devices = {}
+    section = root.find('./interfaces')
+    for node in section if section is not None else ():
+        device = devices[node.tag] = node.findtext('if') or ''
+        # an address has a dot or a colon; the rest are words, and only these two give one of this machine's own
+        given = [word for word in (node.findtext('ipaddr'), node.findtext('ipaddrv6'))
+                 if word and not re.search(r'[.:]', word) and word not in ('track6', 'idassoc6')]
+        if given or node.findtext('gateway') or node.findtext('gatewayv6'):
+            out.add(device)
+    for where in ('./OPNsense/Gateways/gateway_item', './gateways/gateway_item'):
+        for node in root.findall(where):
+            if node.findtext('defaultgw') == '1' and node.findtext('disabled') != '1':
+                out.add(devices.get(node.findtext('interface'), ''))
+    return out
+
+
+def read_near(interfaces, met):
+    """Port -> addresses of those met on it, or on a VLAN of it, where no bridge tells who is behind which port.
+
+    The same list says whom the cable test may flood. So a port that leads out has nobody here, and neither
+    has a public address: the machine there is a provider's.
+    """
+    near = {}
+    outward = read_outward() if met else None
+    if outward is None:
+        return near
+    for name, addresses in met.items():
+        if name not in outward:
+            near.setdefault(cable_of(name, interfaces), set()).update(
+                address for address in addresses if ipaddress.ip_address(address).is_private)
+    return near
 
 
 def read_pci():
@@ -613,7 +682,8 @@ def collect():
     totals = parse_netstat(_run(['/usr/bin/netstat', '-i', '-b', '-n', '-W']))
     descriptions = read_descriptions()
     behind = read_bridge_map(interfaces)
-    hosts = read_arp()
+    hosts, met = read_arp()
+    near = read_near(interfaces, met)
     chassis, table = read_chassis(chassis_models)
     module_ports, module_slots = read_xgs_ports()
     counted_at, counted = read_xgs_counters()
@@ -739,6 +809,7 @@ def collect():
             address = hosts.get(mac)
             if address:
                 serves.append(address)
+        serves += sorted(near.get(name, set()).difference(serves), key=ipaddress.ip_address)
 
         ports.append({
             'if': name,
@@ -762,6 +833,7 @@ def collect():
             'module': (module or {}).get('module') or '',
             'caps': caps,
             'serves': serves[:8],
+            'reached': serves,
             'neighbour': lldp.get(name, {}),
             'link': {
                 'state': 'active' if active else ('down' if up else 'disabled'),

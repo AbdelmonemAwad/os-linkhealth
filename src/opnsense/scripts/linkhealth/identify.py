@@ -322,7 +322,7 @@ def can_flicker(port):
     stay as dark as it was.
     """
     return ((port.get('link') or {}).get('state') == 'active'
-            and bool(port.get('serves')))
+            and bool(port.get('serves') or port.get('test_neighbour')))
 
 
 def flicker(interface, seconds=DEFAULT_SECONDS, target=None, lock_fd=None):

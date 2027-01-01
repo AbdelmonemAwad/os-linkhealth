@@ -352,8 +352,9 @@
            tools/gen-data-strings.py, because a note added to chassis.json and forgotten
            here comes out in English on an Arabic page with nothing to say so. */
         /* Translatable text that lives in the DATA files, not in this page: bay names,
-           the notes beside them, and the sentence a chassis table uses to say that its
-           sockets have no light. lang._() resolves against a literal at compile time, so
+           the notes beside them, what each hardware counter counts, and the sentence a
+           chassis table uses to say that its sockets have no light. lang._() resolves
+           against a literal at compile time, so
            each one is listed as its own key - and lh_data_text is GENERATED, by
            tools/gen-data-strings.py, because a note added to chassis.json and forgotten
            here comes out in English on an Arabic page with nothing to say so. */
@@ -418,6 +419,33 @@
                 "{{ lang._('No port table for this model yet. Add one to chassis.json - see docs/contributing-chassis.md - and the labels appear on the next poll.') }}",
             'Ports keep their interface names. Set a label per port by hand under Interfaces > Link Health > Settings, or contribute a table for this appliance.':
                 "{{ lang._('Ports keep their interface names. Set a label per port by hand under Interfaces > Link Health > Settings, or contribute a table for this appliance.') }}",
+            'CRC errors': "{{ lang._('CRC errors') }}",
+            'alignment errors': "{{ lang._('alignment errors') }}",
+            'symbol errors': "{{ lang._('symbol errors') }}",
+            'sequence errors': "{{ lang._('sequence errors') }}",
+            'length errors': "{{ lang._('length errors') }}",
+            'jabber frames': "{{ lang._('jabber frames') }}",
+            'fragmented frames': "{{ lang._('fragmented frames') }}",
+            'undersized frames': "{{ lang._('undersized frames') }}",
+            'oversized frames': "{{ lang._('oversized frames') }}",
+            'receive errors': "{{ lang._('receive errors') }}",
+            'external collisions': "{{ lang._('external collisions') }}",
+            'late collisions': "{{ lang._('late collisions') }}",
+            'excessive collisions': "{{ lang._('excessive collisions') }}",
+            'collisions': "{{ lang._('collisions') }}",
+            'missed packets': "{{ lang._('missed packets') }}",
+            'no receive buffer': "{{ lang._('no receive buffer') }}",
+            'illegal byte errors': "{{ lang._('illegal byte errors') }}",
+            'illegal symbol errors': "{{ lang._('illegal symbol errors') }}",
+            'local link faults': "{{ lang._('local link faults') }}",
+            'remote link faults': "{{ lang._('remote link faults') }}",
+            'short discards': "{{ lang._('short discards') }}",
+            'checksum errors': "{{ lang._('checksum errors') }}",
+            'illegal bytes': "{{ lang._('illegal bytes') }}",
+            'receive discards': "{{ lang._('receive discards') }}",
+            'runt frames': "{{ lang._('runt frames') }}",
+            'receive overflow': "{{ lang._('receive overflow') }}",
+            'unsupported operations': "{{ lang._('unsupported operations') }}",
             'SFP, 1G': "{{ lang._('SFP, 1G') }}",
             'RJ45, 1G': "{{ lang._('RJ45, 1G') }}",
             'RJ45, 2.5G': "{{ lang._('RJ45, 2.5G') }}",
@@ -712,14 +740,23 @@
             }
         };
 
-        /* Which columns are worth a narrow window, in the order they stop being worth it.
-           A phone is left with the socket, the verdict and the buttons: the verdict sentence
-           already carries the frame count and the error rate that the dropped columns would
-           have shown, so nothing is lost that is not said in words somewhere else. */
-        const GRID_OPTIONAL = ['serves_text', 'optics_text', 'mac', 'if', 'link_speed', 'error_ppm'];
-        const GRID_NARROW = 768;
-        const GRID_MEDIUM = 1200;
+        /* The columns a window without room for all of them gives up, the first of them first, each with
+           the width it needs. A phone is left with the socket, the verdict and the buttons: the verdict
+           sentence already carries the frame count and the error rate that the dropped columns would
+           have shown, and the port's own tab has the rest, so nothing is lost that is not said in words
+           somewhere else. */
+        const GRID_OPTIONAL = [['optics_text', 120], ['mac', 160], ['serves_text', 125], ['if', 145],
+            ['link_speed', 145], ['error_ppm', 145]];
+        /* the socket, the verdict, and the four buttons side by side */
+        const GRID_ALWAYS = 131 + 150 + 120;
+        const GRID_GIVEN_UP = 'linkhealth-grid-given-up';
         let grid_hidden_now = null;
+        let grid_given_up = null;
+
+        /* the grid of a tab that is not the open one has no width yet, and the box round the tabs has */
+        function grid_room() {
+            return $('#grid-ports').closest('.tab-content').width();
+        }
 
         function fit_grid_to_window() {
             const wrapper = $('#grid-ports').data('UIBootgrid');
@@ -730,32 +767,58 @@
             if (!table || typeof table.hideColumn !== 'function') {
                 return;
             }
-            const width = window.innerWidth;
-            let hidden;
-            if (width < GRID_NARROW) {
-                hidden = GRID_OPTIONAL;
-            } else if (width < GRID_MEDIUM) {
-                hidden = ['serves_text', 'optics_text', 'mac'];
-            } else {
-                hidden = [];
-            }
+            const room = grid_room();
+            const hidden = [];
+            let needed = GRID_ALWAYS;
+            $.each(GRID_OPTIONAL, function (index, column) {
+                needed += column[1];
+            });
+            $.each(GRID_OPTIONAL, function (index, column) {
+                if (needed > room) {
+                    hidden.push(column[0]);
+                    needed -= column[1];
+                }
+            });
             const signature = hidden.join(',');
             if (signature === grid_hidden_now) {
                 return;
             }
             grid_hidden_now = signature;
-            $.each(GRID_OPTIONAL, function (index, field) {
+            /* What the window took comes back with the room for it, and what somebody hid with the grid's
+               own list stays hidden. The grid remembers that a column is hidden and not why, so the ones
+               the window took are written down here. */
+            if (grid_given_up === null) {
+                grid_given_up = [];
                 try {
-                    if (hidden.indexOf(field) >= 0) {
+                    grid_given_up = JSON.parse(window.localStorage.getItem(GRID_GIVEN_UP) || '[]');
+                } catch (ignored) {
+                    /* unreadable is the same as nothing taken */
+                }
+            }
+            const taken = [];
+            $.each(GRID_OPTIONAL, function (index, column) {
+                const field = column[0];
+                const before = grid_given_up.indexOf(field) >= 0;
+                try {
+                    if (hidden.indexOf(field) < 0) {
+                        if (before) {
+                            table.showColumn(field);
+                        }
+                    } else if (before || table.getColumn(field).isVisible()) {
                         table.hideColumn(field);
-                    } else {
-                        table.showColumn(field);
+                        taken.push(field);
                     }
                 } catch (ignored) {
                     /* a column this grid has not finished building yet: the next sweep,
                        or the next resize, will find it */
                 }
             });
+            grid_given_up = taken;
+            try {
+                window.localStorage.setItem(GRID_GIVEN_UP, JSON.stringify(taken));
+            } catch (ignored) {
+                /* a browser that keeps nothing keeps no hidden column either */
+            }
             /* A row keeps the height it was first measured at, so hiding the column that
                made it tall leaves the gap behind: a row carrying three addresses stayed
                142 px with nothing in it. Only a full redraw measures them again. */
@@ -784,7 +847,8 @@
 
            Widths and order go with it, which is a real cost and the reason this only
            fires when the titles actually differ: somebody who has not changed language
-           never reaches it. */
+           never reaches it. The same goes for a copy whose column may be narrower than
+           what it holds: an address in two halves, or a sentence under the buttons. */
         function drop_stale_column_state(grid_id) {
             const key = 'tabulator-' + window.location.pathname + '#' + grid_id + '-columns';
             let saved;
@@ -798,16 +862,18 @@
                 return;
             }
             const sent = {};
+            const least = {};
             $('#' + grid_id + ' thead th').each(function () {
                 const id = $(this).attr('data-column-id');
                 if (id) {
                     sent[id] = $(this).text().trim();
+                    least[id] = Number($(this).attr('data-min-width') || 0);
                 }
             });
             const stale = saved.some(function (column) {
                 const id = column.field || column.id;
-                return id && sent[id] !== undefined && column.title !== undefined
-                    && column.title !== sent[id];
+                return id && sent[id] !== undefined && ((column.title !== undefined && column.title !== sent[id])
+                    || (least[id] > 0 && column.minWidth !== least[id]));
             });
             if (stale) {
                 try {
@@ -819,6 +885,10 @@
         }
 
         drop_stale_column_state('grid-ports');
+        if (grid_room() < GRID_ALWAYS) {
+            /* two and two of the four buttons, so that the verdict is read beside them and not under them */
+            $('#grid-ports th[data-column-id="commands"]').attr('data-width', '66');
+        }
 
         $('#grid-ports').UIBootgrid({
             datakey: 'if',
@@ -1074,7 +1144,7 @@
                     return tech(address);
                 }).join('<br/>') : '<span class="lh-muted">' + "{{ lang._('nothing seen yet') }}" + '</span>'],
                 ["{{ lang._('What can be read here') }}", capabilities]
-            ]), "{{ lang._('Neighbours come from the bridge address table, which is the only place that still knows which port a host is actually behind.') }}");
+            ]), "{{ lang._('Who is behind a port in a bridge is read from the address table of the bridge, and behind any other port from the ARP table. A port that leads out to a provider shows nobody.') }}");
         }
 
         function verdict_panel(port) {
@@ -2120,13 +2190,12 @@
         }
 
         function ask_for_test(port) {
-            const neighbours = port.serves || [];
+            const neighbours = test_targets(port);
             if (neighbours.length === 0) {
-                /* The collector only accepts a target it has already seen behind this port in the
-                   bridge table, so with an empty list there is nothing it would take. Say that
-                   rather than offering a box whose every answer is refused. */
+                /* The test only takes an address at the end of this port's cable, and none is known.
+                   Say that rather than offering a box whose every answer is refused. */
                 show_message(BootstrapDialog.TYPE_WARNING, test_title(port),
-                    "{{ lang._('No neighbour has been seen on this port, so there is nothing to send test traffic to. Connect the cable, let one sweep pass, and try again.') }}");
+                    "{{ lang._('No neighbour has been seen on this port, so there is nothing to send test traffic to. Connect the cable, let one sweep pass, and try again. On a port that leads out to a provider nobody is offered: set a test neighbour for it on the Settings tab.') }}");
                 return;
             }
             const $body = $('<div/>');
@@ -2438,6 +2507,12 @@
         font-size: 100%;
     }
 
+    /* four buttons stand two and two where the column is no wider than that */
+    #grid-ports .tabulator-row .tabulator-cell:last-child {
+        white-space: normal;
+        text-overflow: clip;
+    }
+
     /* the quieter second line under a value */
     .lh-sub {
         display: block;
@@ -2737,12 +2812,12 @@
                     <th data-column-id="label" data-formatter="port" data-width="9em">{{ lang._('Port') }}</th>
                     <th data-column-id="if" data-formatter="iface" data-width="10em">{{ lang._('Interface') }}</th>
                     <th data-column-id="mac" data-formatter="mac" data-width="11em">{{ lang._('MAC address') }}</th>
-                    <th data-column-id="serves_text" data-formatter="serves">{{ lang._('Serves') }}</th>
+                    <th data-column-id="serves_text" data-formatter="serves" data-min-width="125">{{ lang._('Serves') }}</th>
                     <th data-column-id="link_speed" data-formatter="link" data-sorter="number" data-width="10em">{{ lang._('Link') }}</th>
                     <th data-column-id="error_ppm" data-formatter="rate" data-sorter="number" data-width="10em">{{ lang._('Errors in this window') }}</th>
-                    <th data-column-id="verdict_rank" data-formatter="verdict" data-sorter="number" data-width="14em">{{ lang._('Verdict') }}</th>
-                    <th data-column-id="optics_text" data-formatter="optics">{{ lang._('Transceiver') }}</th>
-                    <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="100">{{ lang._('Commands') }}</th>
+                    <th data-column-id="verdict_rank" data-formatter="verdict" data-sorter="number" data-min-width="110">{{ lang._('Verdict') }}</th>
+                    <th data-column-id="optics_text" data-formatter="optics" data-min-width="160">{{ lang._('Transceiver') }}</th>
+                    <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="120">{{ lang._('Commands') }}</th>
                 </tr>
             </thead>
             <tbody></tbody>

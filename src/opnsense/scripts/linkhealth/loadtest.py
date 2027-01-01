@@ -87,8 +87,28 @@ def neighbours(interface):
     snapshot = collector.collect()
     for port in snapshot['ports']:
         if port['if'] == interface:
-            return port.get('serves') or []
+            return port.get('reached') or port.get('serves') or []
     return []
+
+
+def at_hand(interface, port, target):
+    """Whether an address somebody named is at the end of this port's own cable.
+
+    One that was seen behind the port is. So is one that is sent out of this port with no router between, which is
+    how a provider's machine is named for a port that leads out. Behind a bridge nobody knows the port of a machine
+    that has been quiet, so it is asked for one frame first.
+    """
+    if target in (port.get('reached') or port.get('serves') or []):
+        return True
+    route = collector._run(['/sbin/route', '-n', 'get', '-inet6' if ':' in target else '-inet', target])
+    out = re.search(r'^\s*interface: (\S+)', route, re.M)
+    if not out or re.search(r'^\s*gateway: ', route, re.M):
+        return False
+    interfaces = collector.parse_ifconfig(collector._run(['/sbin/ifconfig', '-a']))
+    if collector.cable_of(out.group(1), interfaces) == interface:
+        return True
+    collector._run(['/sbin/ping', '-q', '-c', '1', '-t', '2', target])
+    return target in neighbours(interface)
 
 
 def _read_now():
@@ -157,6 +177,8 @@ def run(interface, target=None, count=None, payload=None, thresholds=None):
         if not port.get('counted', True):
             return _gave_up(interface, started, 'broken frames are not counted on this port, so a test '
                             'would say nothing about its cable')
+        if target and not at_hand(interface, port, target):
+            return _gave_up(interface, started, '%s is not at the end of this port\'s cable, so nothing was sent to it' % target)
         reading = port.get('front')
         if reading:
             # what came in since the last reading is not this test's

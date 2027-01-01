@@ -295,9 +295,12 @@ Opening a port shows what that port actually has, and nothing it does not:
   report it — the Finisar module in the reference machine reports bias but no transmit power
   (measured here), which is ordinary and not a fault;
 - the link's changes over the last hour, each loss and each return with its time;
-- which neighbours are reachable through that port, taken from the bridge's MAC address table
-  rather than from the ARP table — on a bridged firewall every host appears to be "on bridge0",
-  and the per-port truth lives only in the bridge table (measured here);
+- which neighbours are reachable through that port. For a port in a bridge they are taken from the
+  bridge's MAC address table rather than from the ARP table — on a bridged firewall every host
+  appears to be "on bridge0", and the per-port truth lives only in the bridge table (measured here).
+  For any other port they are those the ARP table has on it, or on a VLAN of it. A port that leads
+  out shows nobody, for the machine there is the provider's: one with the default route or an
+  upstream gateway, and one that is given its address by DHCP or PPPoE;
 - a **test now** button, for ports too quiet to judge, and an **identify** button that blinks the
   socket so you can read the label printed beside it.
 
@@ -386,8 +389,10 @@ the page says why.
 It is deliberately fenced in: one test at a time on the whole firewall, enforced by a lock the
 worker holds; a hard cap on both the packet count and the duration (20,000 packets and 180
 seconds by default, with an 8,972-byte payload where the MTU allows a jumbo frame and 1,472 bytes
-where it does not); and the target has to be a neighbour already in the bridge table for that
-port, so a typo cannot aim it at the internet. The
+where it does not); and the target has to be at the end of that port's own cable, seen behind it or
+reached through it with no router between, so a typo cannot aim it at the internet. A port that
+leads out to a provider offers nobody: to test its cable, write the address of the machine at its
+other end under *Test neighbour* on the **Settings** tab. The
 GUI says plainly, before you press it, that the test saturates the link while it runs. Do not
 start one on a link carrying something you care about.
 
@@ -564,9 +569,10 @@ not be updated either. Build a new package from a newer tag and `pkg add -f` it.
   out, by a lock, so no two of them compare with the same counters.
 - The whole sweep is three calls for the ports themselves: `ifconfig -vm` for link, media ladder,
   description, driver name and the SFP block; one `sysctl dev.<tree>` per driver tree that is
-  actually present, for the counters; and `netstat -i -b -n -W` for the aggregates. One more,
-  `ifconfig <bridge> addr`, reads the bridge's MAC table so a port can be described by what sits
-  behind it. `-v` and `-m` are disjoint — `-v` prints the SFP block but no media ladder, `-m`
+  actually present, for the counters; and `netstat -i -b -n -W` for the aggregates. A few more tell
+  what sits behind a port: `ifconfig <bridge> addr` reads the bridge's MAC table, `arp -an` who was
+  met on a port of its own, and `route -n get default` which port leads out.
+  `-v` and `-m` are disjoint — `-v` prints the SFP block but no media ladder, `-m`
   prints the ladder but no SFP block — so both are needed (measured here). Where `ifconfig` or
   `netstat` gives no answer, the last reading stays as it is, with its time, and the system log says
   so.

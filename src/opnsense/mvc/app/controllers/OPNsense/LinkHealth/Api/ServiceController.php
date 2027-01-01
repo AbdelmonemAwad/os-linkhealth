@@ -75,7 +75,7 @@ class ServiceController extends ApiControllerBase
     /**
      * The address the test floods is given to ping, so it has to be an address and nothing else.
      * Which addresses are reachable behind which port is the collector's knowledge, not ours, so
-     * that part of the check is left where the bridge table is read.
+     * that part of the check is left to the test, which refuses any other.
      */
     private function validTarget($address)
     {

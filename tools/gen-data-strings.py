@@ -46,24 +46,29 @@ END = '        };'
 # not ours to translate (a vendor's model string).
 TEXT_FIELDS = ('bay', 'note', 'identify_led_note', 'module_identify_note', 'confirmed_note', 'hint')
 
+# A label is a socket's name in the other files and stays as it is. In the driver map it is what a
+# counter counts, and the verdict's sentence says it: "1.3% of received frames were corrupted
+# (receive errors: 18)".
+COUNTED = 'drivers.json'
+
 
 def harvest():
     """Every reader-facing string in the data files, in a stable order."""
     found = []
     seen = set()
 
-    def walk(node):
+    def walk(node, fields):
         if isinstance(node, dict):
-            for field in TEXT_FIELDS:
+            for field in fields:
                 value = node.get(field)
                 if isinstance(value, str) and value.strip() and value not in seen:
                     seen.add(value)
                     found.append(value)
             for value in node.values():
-                walk(value)
+                walk(value, fields)
         elif isinstance(node, list):
             for value in node:
-                walk(value)
+                walk(value, fields)
 
     for name in sorted(glob.glob(os.path.join(SCRIPTS, '*.json'))):
         if os.path.basename(name) in ('thresholds.json',):
@@ -71,7 +76,7 @@ def harvest():
         if os.sep + 'i18n' + os.sep in name:
             continue
         with open(name, encoding='utf-8') as handle:
-            walk(json.load(handle))
+            walk(json.load(handle), TEXT_FIELDS + (('label',) if os.path.basename(name) == COUNTED else ()))
     return found
 
 
@@ -90,8 +95,9 @@ def as_js(value):
 def build_block(strings):
     lines = [
         '        /* Translatable text that lives in the DATA files, not in this page: bay names,',
-        '           the notes beside them, and the sentence a chassis table uses to say that its',
-        '           sockets have no light. lang._() resolves against a literal at compile time, so',
+        '           the notes beside them, what each hardware counter counts, and the sentence a',
+        '           chassis table uses to say that its sockets have no light. lang._() resolves',
+        '           against a literal at compile time, so',
         '           each one is listed as its own key - and lh_data_text is GENERATED, by',
         '           tools/gen-data-strings.py, because a note added to chassis.json and forgotten',
         '           here comes out in English on an Arabic page with nothing to say so. */',
