@@ -18,6 +18,12 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.16
+
+* A port in no bridge shows who is behind it too, and the table fits its
+  window
+* Link Health's table: no heading is cut
+
 1.0.15
 
 * On a Sophos XGS a frame that arrives broken at a front port is dropped
