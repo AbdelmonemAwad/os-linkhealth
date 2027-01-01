@@ -56,7 +56,7 @@
     check 2, but what it finds on such a port is said and is no warning.
 """
 
-ORDER = {'ok': 0, 'idle': 0, 'down': 0, 'disabled': 0, 'info': 0, 'watch': 1, 'warn': 2, 'fail': 3}
+ORDER = {'ok': 0, 'unknown': 0, 'idle': 0, 'down': 0, 'disabled': 0, 'info': 0, 'watch': 1, 'warn': 2, 'fail': 3}
 
 
 def _reason(code, severity, text, advisory=False, **params):
@@ -197,6 +197,20 @@ def unrated(port, flap, thresholds, why):
     flapping = _flapping(flap, thresholds)
     return {'state': _worst(flapping) if flapping else 'idle',
             'reasons': _downshift(port['link']) + flapping + [why]}
+
+
+def uncounted(judgement):
+    """The verdict on a port where nothing counts the frames that arrive broken.
+
+    What was found without them stands: a speed below the port's own, a link that keeps going away. But there
+    is no error rate, however much the port carried, and it is called neither clean nor idle.
+    """
+    if judgement['state'] in ('down', 'disabled'):
+        return judgement
+    told = [reason for reason in judgement['reasons']
+            if reason['code'] not in ('clean', 'quiet', 'gathering', 'baseline')]
+    return {'state': 'unknown' if judgement['state'] in ('ok', 'idle') else judgement['state'],
+            'reasons': told + [_reason('uncounted', 'info', 'broken frames are not counted on this port')]}
 
 
 def judge(port, deltas, usable, flap, thresholds, window_seconds):

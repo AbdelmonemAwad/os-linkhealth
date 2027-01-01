@@ -82,6 +82,10 @@ NPU_RUN = '/usr/local/opnsense/scripts/xgs/npu-run.sh'
 # What os-xgs-npu learned at boot about the ports beyond a board's own: an expansion module's,
 # each with the name the coprocessor's board file gives it, its bay and the module's part number.
 XGS_PORTS = '/var/db/os-xgs-npu/ports.json'
+# What the switch and the coprocessor's own MACs counted at each front port, which os-xgs-npu reads every five
+# minutes on the XGS 2100 to 3300. After three readings missed it says nothing about the port any more.
+XGS_PORT_COUNTERS = '/var/db/os-xgs-npu/portstats.json'
+XGS_COUNTERS_OLD = 900
 
 # "10Gbase-SR" -> 10000, "1000baseT" -> 1000, "2500Base-T" -> 2500
 _MEDIA_SPEED = re.compile(r'^(\d+)\s*(G|M)?base', re.IGNORECASE)
@@ -397,6 +401,41 @@ def read_xgs_ports():
     return by_mac, doc.get('slots') or {}
 
 
+def read_xgs_counters(now=None):
+    """(when, printed label -> counters): what arrived at each front port of an XGS, as it was counted there.
+
+    A frame that arrives broken is dropped by the switch or by the coprocessor's MAC behind the socket, and the
+    host never hears of it. os-xgs-npu reads what those two count. Empty where it does not - an XGS 87 to 138,
+    where reading the switch disturbs the links - and where its last reading is old.
+    """
+    try:
+        with open(XGS_PORT_COUNTERS, encoding='utf-8') as handle:
+            doc = json.load(handle)
+        when = int(doc.get('read_at') or 0)
+        ports = doc.get('ports') or {}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0, {}
+    if not when or abs(int(now or time.time()) - when) >= XGS_COUNTERS_OLD:
+        return 0, {}
+    return when, ports
+
+
+def front_reading(when, counters, spec):
+    """One port's reading, or None where it does not say how many frames came in.
+
+    `frames` is all that arrived, the broken ones with them: they are not among the good ones a counter holds.
+    A counter the two reads of it never agreed on is left out, and the window it is missing in counts without it.
+    """
+    known = {name: value for name, value in (counters or {}).items() if isinstance(value, int)}
+    for leaves in spec['good']:
+        if all(leaf in known for leaf in leaves):
+            kept = {name: known[name] for name in spec['counters'] if name in known}
+            errors = sum(value for name, value in kept.items() if spec['counters'][name]['class'] == 'cable')
+            return {'at': when, 'frames': sum(known[leaf] for leaf in leaves) + errors,
+                    'errors': errors, 'counters': kept}
+    return None
+
+
 def module_identify(table, driver):
     """The group whose lights the coprocessor drives, for an expansion module's port, or None.
 
@@ -577,6 +616,7 @@ def collect():
     hosts = read_arp()
     chassis, table = read_chassis(chassis_models)
     module_ports, module_slots = read_xgs_ports()
+    counted_at, counted = read_xgs_counters()
     pci = read_pci()
     # who introduces themselves on each cable, when lldpd is installed to ask
     lldp = neighbours.by_interface()
@@ -680,6 +720,20 @@ def collect():
 
         friendly, confkey = descriptions.get(name, ('', ''))
 
+        # The driver of an XGS's front port counts no broken frame. What was counted at the port itself stands
+        # in for it, and where nothing was, the port says so instead of being called clean.
+        front = None
+        mine = dict(totals.get(name, {}))
+        if driver_base in drivers['front_ports']['drivers']:
+            front = front_reading(counted_at, counted.get(label), drivers['front_ports'])
+            if front:
+                counters = front['counters']
+                counter_meta = {leaf: drivers['front_ports']['counters'][leaf] for leaf in counters}
+                mine['rx_errors'] = front['errors']
+                caps.append('COUNTERS')
+            else:
+                caps.remove('NETSTAT')
+
         serves = []
         for mac in sorted(behind.get(name, [])):
             address = hosts.get(mac)
@@ -722,7 +776,10 @@ def collect():
                 # a speed that somebody set is what the port is to have, and no pair that broke
                 'downshift': bool(active and speed and speed < (media_speed(data['media_set']) or max_speed)),
             },
-            'totals': totals.get(name, {}),
+            'totals': mine,
+            # whether anything counts the frames that arrive broken here, and when and how many it counted
+            'counted': front is not None or driver_base not in drivers['front_ports']['drivers'],
+            'front': {key: front[key] for key in ('at', 'frames')} if front else None,
             'counters': counters,
             'counter_meta': counter_meta,
             'total_holds_more': bool(spec.get('total_holds_more')),

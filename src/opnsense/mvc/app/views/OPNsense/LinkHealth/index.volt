@@ -51,23 +51,26 @@
         let test_running = false;   /* a load test this page started is still being waited for */
 
         /* Short words for the grid; the collector's own sentence is shown underneath them. The
-           states are the seven in the design, nothing else is ever written into a verdict. */
+           states are the eight in the design, nothing else is ever written into a verdict. */
         const verdict_text = {
             'down': "{{ lang._('down') }}",
             'disabled': "{{ lang._('disabled') }}",
             'idle': "{{ lang._('no traffic') }}",
             'ok': "{{ lang._('clean') }}",
+            'unknown': "{{ lang._('unknown') }}",
             'watch': "{{ lang._('watch') }}",
             'warn': "{{ lang._('warning') }}",
             'fail': "{{ lang._('failing') }}"
         };
 
-        /* Grey for the three states that are not a judgement at all. A port with too little
-           traffic has not been cleared of anything, so it must never be given the green label. */
+        /* Grey for the four states that are not a judgement at all. A port with too little
+           traffic has not been cleared of anything, so it must never be given the green label, and
+           neither must one whose broken frames nobody counts ("unknown"). */
         const verdict_class = {
             'down': 'label-default',
             'disabled': 'label-default',
             'idle': 'label-default',
+            'unknown': 'label-default',
             'ok': 'label-success',
             'watch': 'label-info',
             'warn': 'label-warning',
@@ -75,11 +78,11 @@
         };
 
         /* Sort order for "worst first", which is really "most worth reading first". The four
-           judged states come before the three that are not a judgement. A dark port sinks to the
+           judged states come before the four that are not a judgement. A dark port sinks to the
            bottom on purpose: a port that is down while it is configured up is already a failure by
            the rules, so a row that is merely down is one that is meant to be dark. */
         const verdict_rank = {
-            'fail': 0, 'warn': 1, 'watch': 2, 'ok': 3, 'idle': 4, 'down': 5, 'disabled': 6
+            'fail': 0, 'warn': 1, 'watch': 2, 'ok': 3, 'unknown': 4, 'idle': 5, 'down': 6, 'disabled': 7
         };
 
         /* A reason carries the same word the verdict does, plus `info` for a remark that is not a
@@ -529,6 +532,8 @@
                     return "{{ lang._('port is switched off in the configuration') }}";
                 case 'not_watched':
                     return "{{ lang._('this port is not being watched') }}";
+                case 'uncounted':
+                    return "{{ lang._('broken frames are not counted on this port') }}";
                 case 'down':
                     return "{{ lang._('no cable, or nothing answering at the other end') }}";
                 case 'errors_fail':
@@ -630,6 +635,11 @@
                 const window_stats = row.window || {};
                 if (state === 'down' || state === 'disabled') {
                     return '<span class="lh-muted">&mdash;</span>';
+                }
+                /* An XGS's front port drops them before the host sees any, and where nothing
+                   counted them at the port there is no number to print, not even a zero. */
+                if (window_stats.counted === false) {
+                    return '<span class="lh-muted">' + "{{ lang._('not counted') }}" + '</span>';
                 }
                 /* A port that carried almost nothing has no rate worth printing. A green zero here
                    would claim a clean cable that nothing has actually put under load. Such a port
@@ -905,18 +915,20 @@
             const counts = {};
             let linked = 0;
             let erring = 0;
+            let uncounted = 0;
             ports.forEach(function (port) {
                 const state = (port.verdict || {}).state || 'ok';
                 counts[state] = (counts[state] || 0) + 1;
                 if ((port.link || {}).state === 'active') {
                     linked += 1;
+                    uncounted += (port.window || {}).counted === false ? 1 : 0;
                 }
                 if (Number((port.window || {}).error_ppm || 0) > 0) {
                     erring += 1;
                 }
             });
             /* the worst judgement present is the headline; the rest are the line under it */
-            const worst = ['fail', 'warn', 'watch', 'ok'].find(function (state) { return counts[state]; });
+            const worst = ['fail', 'warn', 'watch', 'ok', 'unknown'].find(function (state) { return counts[state]; });
             const tone = {'fail': 'bad', 'warn': 'warn', 'watch': 'warn', 'ok': 'ok'};
             const rest = Object.keys(verdict_rank).filter(function (state) {
                 return counts[state] && state !== worst;
@@ -932,10 +944,11 @@
                     /* U+2066, U+2069: a page from right to left would write "6 / 17" as "17 / 6" */
                     '\u2066' + linked + ' / ' + ports.length + '\u2069',
                     measured ? "{{ lang._('measured over {duration}') }}".replace('{duration}', measured) : ''))
-                .append(card(worst ? tone[worst] : '', 'fa-heartbeat', "{{ lang._('Health') }}",
+                .append(card(tone[worst] || '', 'fa-heartbeat', "{{ lang._('Health') }}",
                     worst ? (verdict_text[worst] || worst) + ' ' + counts[worst] : "{{ lang._('no traffic') }}", rest))
-                .append(card(erring > 0 ? 'warn' : 'ok', 'fa-exclamation-triangle', "{{ lang._('Errors') }}",
-                    String(erring), "{{ lang._('ports with errors in this window') }}"));
+                .append(card(erring > 0 ? 'warn' : (uncounted > 0 ? '' : 'ok'), 'fa-exclamation-triangle',
+                    "{{ lang._('Errors') }}", String(erring), "{{ lang._('ports with errors in this window') }}" +
+                    (uncounted > 0 ? ', ' + "{{ lang._('not counted') }}" + ' ' + uncounted : '')));
         }
 
         function render_summary(doc) {
@@ -1092,8 +1105,11 @@
             const window_stats = port.window || {};
             const state = (port.verdict || {}).state;
             let rate;
+            const uncounted = '<span class="lh-muted">' + "{{ lang._('not counted') }}" + '</span>';
             if (state === 'down' || state === 'disabled') {
                 rate = '<span class="lh-muted">&mdash;</span>';
+            } else if (window_stats.counted === false) {
+                rate = uncounted;
             } else if (state === 'idle' || window_stats.rated === false) {
                 rate = '<span class="lh-muted">' + "{{ lang._('not enough traffic to judge') }}" + '</span>';
             } else {
@@ -1111,7 +1127,8 @@
                 ["{{ lang._('Frames out') }}", tech(count(window_stats.tx_frames))],
                 ["{{ lang._('Bytes in') }}", tech(count(window_stats.rx_bytes))],
                 ["{{ lang._('Bytes out') }}", tech(count(window_stats.tx_bytes))],
-                ["{{ lang._('Errors in') }}", tech(count(window_stats.rx_errors))],
+                ["{{ lang._('Errors in') }}", window_stats.counted === false ?
+                    uncounted : tech(count(window_stats.rx_errors))],
                 ["{{ lang._('Errors out') }}", tech(count(window_stats.tx_errors))],
                 ["{{ lang._('Error rate') }}", rate]
             ]), "{{ lang._('Every number here is the change over one window. The totals since boot are not a rate: one healthy port on this machine has carried thousands of input errors since it last came up.') }}");
@@ -1489,7 +1506,7 @@
         /* The framework's own contextual colours, so that a theme which repaints the page
            repaints the drawing with it. Every shape is filled and stroked with `currentColor`,
            which is exactly what these classes set, so one class on the group colours the outline,
-           the fill and the label in one go. Grey for the two states that are not a judgement and carry no link,
+           the fill and the label in one go. Grey for the states that are not a judgement and carry no link,
            and for a socket the machine says nothing about. */
         const faceplate_class = {
             'fail': 'text-danger',
@@ -1501,6 +1518,8 @@
                own word for an idle verdict on a port that reports a speed; an idle port with no
                speed stays grey. */
             'quiet': 'text-success',
+            /* So is one whose broken frames nobody counts, and it is faded for the same reason. */
+            'unknown': 'text-success',
             'idle': 'text-muted',
             'down': 'text-muted',
             'disabled': 'text-muted',
@@ -1511,11 +1530,12 @@
            firewall reports no port for. */
         const faceplate_text = $.extend({}, verdict_text, {
             'quiet': "{{ lang._('link up, too little traffic to judge') }}",
+            'unknown': "{{ lang._('broken frames are not counted on this port') }}",
             'absent': "{{ lang._('not reported') }}"
         });
 
         /* Worst first in the key as well, so it reads in the order the ports list is sorted in. */
-        const faceplate_order = ['fail', 'warn', 'watch', 'ok', 'quiet', 'idle', 'down', 'disabled', 'absent'];
+        const faceplate_order = ['fail', 'warn', 'watch', 'ok', 'unknown', 'quiet', 'idle', 'down', 'disabled', 'absent'];
 
         /* The last panel document, read by a tooltip as it opens and by the correction dialog in
            the identify file included further down. That file is rendered into this same scope and
@@ -1821,7 +1841,7 @@
            that nothing has put under load. */
         function socket_rate(item) {
             const state = faceplate_state(item);
-            if (state === 'down' || state === 'disabled' || state === 'absent') {
+            if (state === 'down' || state === 'disabled' || state === 'absent' || item.counted === false) {
                 return '';
             }
             /* A whole sentence rather than a number, because the answer for a quiet port is not
@@ -2634,8 +2654,8 @@
         display: none;
     }
 
-    /* A link too quiet to judge: green, like a clean one, and faded so the two differ. */
-    .lh-fp-quiet {
+    /* A link that is not judged, too quiet or not counted: green, like a clean one, and faded so the two differ. */
+    .lh-fp-quiet, .lh-fp-unknown {
         opacity: 0.55;
     }
 

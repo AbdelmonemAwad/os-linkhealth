@@ -244,27 +244,42 @@ def sweep(now=None, quiet=False):
             port['label'] = override['label']
             port['labelled'] = True
 
+        # The frames of an XGS's front port are counted at the port and read every few minutes. Between two
+        # readings there is nothing new to judge: the last window stands, and its time is that of the readings.
+        front = port.get('front')
+        clock = front['at'] if front else now
         sample = dict(port['counters'])
         totals = port.get('totals') or {}
-        sample['totals_rx_frames'] = totals.get('rx_frames', 0)
+        sample['totals_rx_frames'] = front['frames'] if front else totals.get('rx_frames', 0)
         sample['totals_rx_errors'] = totals.get('rx_errors', 0)
         sample['totals_tx_errors'] = totals.get('tx_errors', 0)
         previous = previous_ports.get(device) or {}
         module, news = verdicts.module_news(port, previous, now, thresholds['flaps']['window_seconds'])
         new_baseline[device] = {'counters': sample, 'optics': port.get('optics'), **module}
+        if front:
+            new_baseline[device]['read_at'] = clock
+        # The port's own count and the host's are two counts, and the difference between them is no window.
+        before = previous.get('counters') if bool(previous.get('read_at')) == bool(front) else None
+        since = previous['read_at'] if front and before else clock - window
+        held = bool(front and before) and since == clock
 
-        deltas, usable = state.diff_counters(previous.get('counters'), sample)
+        deltas, usable = state.diff_counters(before, sample)
         if '_rx_frames' not in deltas and 'totals_rx_frames' in deltas:
             deltas['_rx_frames'] = deltas['totals_rx_frames']
 
         # A link that goes or comes leaves a few broken frames on a good cable, so what a window with a
         # change of the link in it brought is counted, and is no evidence for a mail (alerts.decide).
-        changed = any(at >= now - window for at in (events.get(device) or {}).get('events') or [])
+        changed = any(at >= since for at in (events.get(device) or {}).get('events') or [])
         window_frames = deltas.get('_rx_frames', 0) if usable else 0
         entry, total_frames, age, ready = state.accumulate(
             gathered_ports.get(device), deltas if usable else {}, window_frames,
-            now, thresholds['min_frames'], max_age,
-            verdicts.broken(port, deltas) if usable and not changed else None)
+            clock, thresholds['min_frames'], max_age,
+            verdicts.broken(port, deltas) if usable and not changed and not held else None)
+        gathering = entry
+        standing = entry.pop('judged', None)
+        if standing and held:
+            gathering = dict(entry, judged=standing)
+            entry, total_frames, age, ready = standing, standing['frames'], standing['seconds'], True
 
         # The verdict is computed on everything gathered, not on the last
         # minute alone, so the numbers the GUI shows are the numbers it judged.
@@ -276,15 +291,19 @@ def sweep(now=None, quiet=False):
             judgement = {'state': 'disabled', 'reasons': [
                 {'code': 'not_watched', 'severity': 'info',
                  'text': 'this port is not being watched', 'params': {}}]}
-            gathered_ports[device] = entry
+            gathered_ports[device] = gathering
         elif not usable:
             judgement = verdicts.judge(port, deltas, usable, events.get(device),
                                        thresholds, window)
-            gathered_ports[device] = state.reset_accumulator_entry(now)
+            gathered_ports[device] = state.reset_accumulator_entry(clock)
         elif ready:
             judgement = verdicts.judge(port, judged, True, events.get(device),
                                        thresholds, age)
-            gathered_ports[device] = state.reset_accumulator_entry(now)
+            if gathering is entry:
+                gathering = state.reset_accumulator_entry(clock)
+                if front:
+                    gathering['judged'] = dict(entry, seconds=age)
+            gathered_ports[device] = gathering
         else:
             # Not enough yet, and honest about it: this is a port still being
             # measured, not a port that has been found healthy. What is no
@@ -295,7 +314,9 @@ def sweep(now=None, quiet=False):
                         % (f'{total_frames:,}', f"{thresholds['min_frames']:,}", max(1, age // 60)),
                 'params': {'frames': total_frames, 'needed': thresholds['min_frames'],
                            'seconds': age}})
-            gathered_ports[device] = entry
+            gathered_ports[device] = gathering
+        if not port.get('counted', True):
+            judgement = verdicts.uncounted(judgement)
         if override.get('watch', True):
             judgement['reasons'].extend(news)
         frames = judged.get('_rx_frames', 0)
@@ -329,6 +350,9 @@ def sweep(now=None, quiet=False):
                 'error_ppm': judgement.get('ppm', 0),
                 # whether that rate is one: the 0 of a port with too few frames is not
                 'rated': 'ppm' in judgement,
+                # whether anything counts broken frames here, and whether this window was there at the last look
+                'counted': port.get('counted', True),
+                **({'held': held} if front else {}),
                 'ready': ready,
                 # the looks it was gathered in with the link steady, and those of them with broken frames
                 'looks': entry.get('looks', 0),
@@ -337,7 +361,7 @@ def sweep(now=None, quiet=False):
                              if value and not name.startswith(('_', 'totals_'))},
             },
             'last_minute': {
-                'seconds': window,
+                'seconds': clock - since if front else window,
                 'rx_frames': window_frames,
                 'counters': {name: value for name, value in deltas.items()
                              if value and not name.startswith(('_', 'totals_'))},
@@ -487,6 +511,7 @@ def faceplate():
                 'state': port['verdict']['state'] if port else 'absent',
                 'error_ppm': (port.get('window') or {}).get('error_ppm', 0) if port else 0,
                 'rated': (port.get('window') or {}).get('rated', True) if port else False,
+                'counted': (port.get('window') or {}).get('counted', True) if port else True,
                 'speed_mbps': (port.get('link') or {}).get('speed_mbps', 0) if port else 0,
                 'serves': port.get('serves', []) if port else [],
                 'can_identify': bool(port and 'IDENTIFY_LED' in port.get('caps', [])),
@@ -525,6 +550,7 @@ def faceplate():
                 'state': port['verdict']['state'] if port else 'absent',
                 'error_ppm': (port.get('window') or {}).get('error_ppm', 0) if port else 0,
                 'rated': (port.get('window') or {}).get('rated', True) if port else False,
+                'counted': (port.get('window') or {}).get('counted', True) if port else True,
                 'speed_mbps': (port.get('link') or {}).get('speed_mbps', 0) if port else 0,
                 'serves': port.get('serves', []) if port else [],
                 'can_identify': bool(port and 'IDENTIFY_LED' in port.get('caps', [])),

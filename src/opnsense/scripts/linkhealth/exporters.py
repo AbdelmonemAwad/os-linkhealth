@@ -53,7 +53,8 @@ import tempfile
 TEXTFILE_DIR = '/var/tmp/node_exporter'
 FILENAME = 'linkhealth.prom'
 
-STATE_VALUE = {'ok': 0, 'idle': 1, 'down': 2, 'disabled': 3, 'watch': 4, 'warn': 5, 'fail': 6}
+# A port whose broken frames nobody counts is as little a judgement as an idle one, and below every warning.
+STATE_VALUE = {'ok': 0, 'idle': 1, 'unknown': 1, 'down': 2, 'disabled': 3, 'watch': 4, 'warn': 5, 'fail': 6}
 
 
 def _escape(value):
@@ -74,7 +75,8 @@ def write(status, directory=TEXTFILE_DIR):
         return False
 
     lines = [
-        '# HELP linkhealth_port_state Verdict per port (0 ok, 1 idle, 2 down, 3 disabled, 4 watch, 5 warn, 6 fail).',
+        '# HELP linkhealth_port_state Verdict per port (0 ok, 1 idle or its broken frames not counted, 2 down, '
+        '3 disabled, 4 watch, 5 warn, 6 fail).',
         '# TYPE linkhealth_port_state gauge',
     ]
     rates, errors, frames, speed, optics_rx, optics_temp = [], [], [], [], [], []
@@ -89,8 +91,9 @@ def write(status, directory=TEXTFILE_DIR):
         optics = port.get('optics') or {}
 
         lines.append('linkhealth_port_state{%s} %d' % (labels, STATE_VALUE.get(verdict['state'], 1)))
-        rates.append('linkhealth_port_error_ppm{%s} %d' % (labels, window.get('error_ppm', 0)))
-        errors.append('linkhealth_port_rx_errors_total{%s} %d' % (labels, totals.get('rx_errors', 0)))
+        if window.get('counted', True):     # a 0 would say that none arrived broken
+            rates.append('linkhealth_port_error_ppm{%s} %d' % (labels, window.get('error_ppm', 0)))
+            errors.append('linkhealth_port_rx_errors_total{%s} %d' % (labels, totals.get('rx_errors', 0)))
         frames.append('linkhealth_port_rx_frames_total{%s} %d' % (labels, totals.get('rx_frames', 0)))
         speed.append('linkhealth_port_speed_mbps{%s} %d' % (labels, link.get('speed_mbps', 0)))
         if optics.get('rx_dbm') is not None:

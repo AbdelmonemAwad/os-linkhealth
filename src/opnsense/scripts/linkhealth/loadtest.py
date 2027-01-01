@@ -71,6 +71,12 @@ STARTING_SECONDS = 60
 # reference appliance: ix refreshes its interface counters about every 500 ms.
 COUNTER_SETTLE_SECONDS = 1.0
 
+# The frames of an XGS's front port are counted at the port, and os-xgs-npu reads them every five minutes. A test
+# has them read before its flood and after it: this asks the coprocessor, over its console on the XGS 3300, and
+# waits for that while another plugin has it.
+READ_NOW = ['/usr/local/sbin/configctl', 'xgs', 'portstats', 'collect']
+READ_SECONDS = 120
+
 
 def result_path(interface):
     return os.path.join(state.STATE_DIR, 'test-%s.json' % re.sub(r'[^a-z0-9]', '', interface))
@@ -85,6 +91,14 @@ def neighbours(interface):
     return []
 
 
+def _read_now():
+    """Have the front ports of an XGS read, and say whether that could be asked for."""
+    try:
+        return subprocess.run(READ_NOW, capture_output=True, text=True, timeout=READ_SECONDS).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _counters(interface):
     """Everything countable about one port, right now."""
     snapshot = collector.collect()
@@ -92,7 +106,8 @@ def _counters(interface):
         if port['if'] == interface:
             values = dict(port['counters'])
             totals = port.get('totals') or {}
-            values['totals_rx_frames'] = totals.get('rx_frames', 0)
+            front = port.get('front')
+            values['totals_rx_frames'] = front['frames'] if front else totals.get('rx_frames', 0)
             values['totals_rx_errors'] = totals.get('rx_errors', 0)
             return values, port
     return None, None
@@ -139,6 +154,17 @@ def run(interface, target=None, count=None, payload=None, thresholds=None):
             return _gave_up(interface, started, 'no such port: %s' % interface)
         if port['link']['state'] != 'active':
             return _gave_up(interface, started, 'the link is down, there is nothing to test')
+        if not port.get('counted', True):
+            return _gave_up(interface, started, 'broken frames are not counted on this port, so a test '
+                            'would say nothing about its cable')
+        reading = port.get('front')
+        if reading:
+            # what came in since the last reading is not this test's
+            _read_now()
+            before, port = _counters(interface)
+            if port is None or not port.get('front') or port['front']['at'] < started:
+                return _gave_up(interface, started, 'the counters of this port could not be read now')
+            reading = port['front']
 
         if not target:
             found = port.get('serves') or []
@@ -166,9 +192,13 @@ def run(interface, target=None, count=None, payload=None, thresholds=None):
         # spent, and it is the difference between a measured rate and one short by an
         # unknown amount.
         time.sleep(COUNTER_SETTLE_SECONDS)
+        if reading:
+            _read_now()
         after, port = _counters(interface)
         if port is None:
             return _gave_up(interface, started, 'no such port: %s' % interface)
+        if reading and (port.get('front') or reading)['at'] <= reading['at']:
+            return _gave_up(interface, started, 'the counters of this port could not be read now')
         deltas = {name: after[name] - before.get(name, 0)
                   for name in after if after[name] >= before.get(name, 0)}
 
