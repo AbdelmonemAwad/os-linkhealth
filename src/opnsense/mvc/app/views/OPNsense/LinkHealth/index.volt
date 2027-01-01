@@ -886,7 +886,9 @@
 
         drop_stale_column_state('grid-ports');
         if (grid_room() < GRID_ALWAYS) {
-            /* two and two of the four buttons, so that the verdict is read beside them and not under them */
+            /* two and two of the four buttons, so that the verdict is read beside them and not under them.
+               The grid puts an element of its own in the table's place: what the style goes by is round it */
+            $('#grid-ports').parent().attr('data-buttons', 'pairs');
             $('#grid-ports th[data-column-id="commands"]').attr('data-width', '66');
         }
 
@@ -2505,6 +2507,15 @@
 
     .lh-verdict {
         font-size: 100%;
+    }
+
+    /* a heading longer than its column takes a second line, and the one over two buttons is small */
+    #grid-ports .tabulator-col .tabulator-col-title {
+        white-space: normal;
+    }
+
+    [data-buttons="pairs"] #grid-ports .tabulator-col:last-child .tabulator-col-title {
+        font-size: 65%;
     }
 
     /* four buttons stand two and two where the column is no wider than that */
