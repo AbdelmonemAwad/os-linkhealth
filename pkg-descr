@@ -18,6 +18,11 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.15
+
+* The front ports of an XGS: judged by what was counted at the port, and
+  never called clean where nothing was
+
 1.0.14
 
 * With the interface in Arabic an interface's name or a speed stands
