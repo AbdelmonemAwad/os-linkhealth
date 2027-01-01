@@ -18,6 +18,11 @@ traffic to be judged on with the on-demand load test.
 Plugin Changelog
 ================
 
+1.0.14
+
+* On an Arabic page a cell's second line stands under its first, and a
+  field beside its name
+
 1.0.13
 
 * A good cable no longer reads "failing" for frames a busy firewall had
