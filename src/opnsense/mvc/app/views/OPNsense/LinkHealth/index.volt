@@ -929,7 +929,8 @@
                     [chassis.vendor, chassis.model].filter(Boolean).join(' ') || "{{ lang._('unknown') }}",
                     doc.generated ? "{{ lang._('last sweep {time}') }}".replace('{time}', format_time(doc.generated)) : ''))
                 .append(card(linked > 0 ? 'ok' : 'warn', 'fa-plug', "{{ lang._('Ports with link') }}",
-                    linked + ' / ' + ports.length,
+                    /* U+2066, U+2069: a page from right to left would write "6 / 17" as "17 / 6" */
+                    '\u2066' + linked + ' / ' + ports.length + '\u2069',
                     measured ? "{{ lang._('measured over {duration}') }}".replace('{duration}', measured) : ''))
                 .append(card(worst ? tone[worst] : '', 'fa-heartbeat', "{{ lang._('Health') }}",
                     worst ? (verdict_text[worst] || worst) + ' ' + counts[worst] : "{{ lang._('no traffic') }}", rest))
@@ -966,10 +967,10 @@
                     /* a request that did not come back is not an answer about the ports, and neither
                        is one the collector's script gave nothing for, so leave the measurement that
                        is already on the screen where it is */
-                    $('#ports-summary').text("{{ lang._('The last measurement could not be read from the firewall.') }}");
+                    fill_summary($('#ports-summary'), ["{{ lang._('The last measurement could not be read from the firewall.') }}"]);
                 } else if (!data || !Array.isArray(data.ports)) {
                     $('#grid-ports').bootgrid('clear');
-                    $('#ports-summary').text("{{ lang._('No measurement has been written yet. The collector runs once a minute, so give it one cycle.') }}");
+                    fill_summary($('#ports-summary'), ["{{ lang._('No measurement has been written yet. The collector runs once a minute, so give it one cycle.') }}"]);
                 } else {
                     status_doc = data;
                     render_summary(data);
@@ -2013,8 +2014,8 @@
                    the drawing already on the screen is left exactly where it is. */
                 if (request_status !== 'success' || !data || data.available === undefined) {
                     const detail = data ? (data.detail || data.message) : null;
-                    $('#faceplate-summary').text("{{ lang._('The front panel could not be read from the firewall.') }}" +
-                        (detail ? ' ' + detail : ''));
+                    fill_summary($('#faceplate-summary'), ["{{ lang._('The front panel could not be read from the firewall.') }}" +
+                        (detail ? ' ' + detail : '')]);
                 } else {
                     panel_doc = data;
                     render_faceplate(data);
@@ -2394,6 +2395,17 @@
     .tab-pane th {
         unicode-bidi: plaintext;
         text-align: start;
+        /* at the side the page begins at, whatever letters the line begins with: on an Arabic page the
+           second line of a cell - a name, a speed - began at the far side, under nothing */
+        text-align: -webkit-match-parent;
+        text-align: match-parent;
+    }
+
+    /* a form's row keeps the page's own direction. A field holds no letter to take one from, so its line ran
+       from left to right, and a field wider than its column covered its own name on an Arabic page instead of
+       running on into the empty column behind it */
+    .tab-pane tr[id^="row_"] > td {
+        unicode-bidi: isolate;
     }
 
     /* the chassis label is the thing the owner looks for first */
@@ -2481,7 +2493,9 @@
     .lh-card .v { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 2px 0; }
     .lh-card .s { font-size: 12px; opacity: 0.7; }
     .lh-card .fa { opacity: 0.35; float: inline-end; font-size: 18px; margin-top: 2px; }
-    .lh-summary-line { padding: 5px 15px 10px; }
+    /* the line runs the page's way; each part of it, and a sentence in its place, keeps its own. Taken from
+       the appliance's name at its head, the line ran from the left on an Arabic page, its end first */
+    .lh-summary-line { padding: 5px 15px 10px; unicode-bidi: isolate; }
 
     .lh-alert {
         padding: 8px 12px;
@@ -2692,7 +2706,7 @@
     <div id="ports" class="tab-pane fade in">
         <div class="lh-cards" id="ports-cards"></div>
         <div class="lh-summary-line">
-            <span id="ports-summary" class="text-muted">{{ lang._('Reading the last measurement...') }}</span>
+            <span id="ports-summary" class="text-muted"><span class="lh-tech">{{ lang._('Reading the last measurement...') }}</span></span>
             <button id="refreshAct" class="btn btn-xs btn-default" type="button">
                 <i class="fa fa-fw fa-refresh"></i> {{ lang._('Refresh') }}
             </button>
@@ -2718,7 +2732,7 @@
 
     <div id="faceplate" class="tab-pane fade in">
         <div class="lh-summary-line">
-            <span id="faceplate-summary" class="text-muted">{{ lang._('Reading the front panel layout...') }}</span>
+            <span id="faceplate-summary" class="text-muted"><span class="lh-tech">{{ lang._('Reading the front panel layout...') }}</span></span>
             <button id="faceplateRefreshAct" class="btn btn-xs btn-default" type="button">
                 <i class="fa fa-fw fa-refresh"></i> {{ lang._('Refresh') }}
             </button>
