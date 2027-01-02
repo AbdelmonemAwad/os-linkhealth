@@ -2414,7 +2414,8 @@
             set: '/api/linkhealth/settings/set_port/',
             add: '/api/linkhealth/settings/add_port/',
             del: '/api/linkhealth/settings/del_port/',
-            toggle: '/api/linkhealth/settings/toggle_port/'
+            toggle: '/api/linkhealth/settings/toggle_port/',
+            options: { responsive: true }
         });
 
         /* ------------------------------------------------------------------ page plumbing */
@@ -2822,6 +2823,11 @@
         font-size: 85%;
         opacity: 0.8;
     }
+    /* A theme's line of one pixel beside a grid's rows makes them wider than the grid, and a bar stood under each
+       table: without that line a bar is there when a column is out of view, and it leads to it. */
+    .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { border-left-width: 0; border-right-width: 0; }
+    /* a title of two words takes two lines; a word is never parted */
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { white-space: normal; word-break: normal; }
 </style>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
