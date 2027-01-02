@@ -28,6 +28,10 @@ A plugin that watches every physical port on the firewall and tells you **which 
 transceiver is going bad** — by the name printed on the chassis, not by the driver name the
 kernel uses.
 
+**How to use its page**, tab by tab, with pictures and what each value means:
+[the user guide](https://npuforge.org/docs/manual/link-health/), and
+[the same in Arabic](https://npuforge.org/ar/manual/link-health/).
+
 I wrote it after spending an evening on a 10G fibre that was quietly corrupting frames. Every
 page in the GUI said the link was up at 10G. The transceiver read perfectly healthy: temperature
 fine, voltage fine, receive power comfortably inside its own limits, no alarm flag, no warning
