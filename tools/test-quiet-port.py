@@ -28,7 +28,8 @@ mail server, so that what an owner sees and is sent is what is checked:
   while a single bad look has none, as before;
 - a port without a link, one that is switched off and one that is not watched are never warned about, and each
   reads so at every look, not only in the one an hour that ends its frames' gathering;
-- the page prints no rate for a port that has none, whatever its state (in node, where node is installed)."""
+- the page prints no rate for a port that has none, whatever its state, and says of a port whose first window has
+  not ended yet that it is not known, and not that it has no traffic (in node, where node is installed)."""
 import datetime
 import json
 import os
@@ -298,18 +299,24 @@ check('no link, no link and flapping, switched off twice, not watched',
 check('no mail about any of them', [mail for _, mails in runs for mail in mails], [])
 no_link = runs[0][0]['igb6']
 
-# (i) what the page prints as their rate
-SHOWN = {'Port1': warned, 'Port2': quiet, 'Port3': judged, 'Port4': no_link}
+# (i) what the page prints as their rate, and of a port at its first look, whose first window has not ended yet
+fresh()
+new = look(port('ix1', 5000))[0]['ix1']
+check('the first look at a busy port', (said(new), new['window'].get('first')), (('idle', ['baseline']), True))
+SHOWN = {'Port1': warned, 'Port2': quiet, 'Port3': judged, 'Port4': no_link, 'F1': new}
 doc = {'chassis': {'table': 'sophos-xgs-87'},
        'ports': [dict(entry, label=label, bay='') for label, entry in SHOWN.items()]}
 linkhealth.current = lambda: doc
 drawn = {item['label']: item for row in linkhealth.faceplate()['rows'] for item in row['items']}
 sockets = [drawn[label] for label in SHOWN]
-check('the drawing knows which sockets have a rate', [item.get('rated') for item in sockets],
-      [False, False, True, False])
+check('the drawing knows which sockets have a rate, and which one is new',
+      [(item.get('rated'), item.get('first')) for item in sockets],
+      [(False, False), (False, False), (True, False), (False, False), (False, True)])
 NODE = shutil.which('node')
 SHIM = r"""
-const status_doc = null;
+const status_doc = null, cards = [];
+const chain = {empty: () => chain, append: (card) => { cards.push(card); return chain; }};
+const $ = Object.assign(() => chain, {extend: Object.assign}), card = (...said) => said, format_time = String;
 const esc = String, count = String, tech = String, duration_text = () => '';
 const detail_table = (rows) => rows, detail_panel = (title, rows) => rows;
 """
@@ -324,8 +331,10 @@ else:
         return page[start:page.index(end, start)]
 
     script = SHIM + '\n'.join((
+        cut('        const verdict_text = {', '        /* A reason carries the same word the verdict does'),
+        cut('        function render_cards(doc) {', '        function render_summary(doc) {'),
         cut('        function format_rate(ppm) {', '        function speed_text(mbps) {'),
-        cut('        const faceplate_class = {', '        /* The drawing knows one word'),
+        cut('        const faceplate_class = {', '        /* The last panel document'),
         cut('        function faceplate_state(item) {', '        /* The silhouette of an 8P8C jack'),
         cut('        function socket_rate(item) {', '        function socket_tooltip(key) {'),
         cut('        function window_panel(port) {', '        function counters_panel(port) {'),
@@ -336,21 +345,56 @@ else:
         '// the text a reader is left with, its strings in English',
         "const plain = (html) => html.replace(/<[^>]*>/g, ' ').replace(/[{][{] lang[.]_[(]'([^']*)'[)] [}][}]/g, '$1')",
         "    .replace(/ +/g, ' ').trim();",
-        "const rate_row = (rows) => rows.find((row) => plain(row[0]) === 'Error rate')[1];",
+        "const line = (rows, name) => plain(rows.find((row) => plain(row[0]) === name)[1]);",
+        "const rate_row = (rows) => line(rows, 'Error rate');",
+        '// one glance at the page: the two cards that judge, with every port and with the new one alone',
+        'const glance = (ports) => { cards.length = 0; render_cards({ports: ports}); return cards.slice(2).map((c) =>',
+        '    [c[0], plain(c[3]), plain(c[4])]); };',
         'process.stdout.write(JSON.stringify([rows.map((r) => plain(grid.rate(null, r))),',
-        '    ports.map((p) => plain(rate_row(window_panel(p)))), items.map((i) => plain(socket_rate(i)))]));'))
+        '    ports.map((p) => rate_row(window_panel(p))), items.map((i) => plain(socket_rate(i))),',
+        "    ports.map((p) => [plain(state_text(p.verdict.state, p.window)), line(window_panel(p), 'Frames in'),",
+        "        line(window_panel(p), 'Errors in')]),",
+        '    items.map((i) => plain(faceplate_text[faceplate_state(i)])), glance(ports), glance(ports.slice(4))]));'))
     path = os.path.join(WORK, 'rates.js')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(script)
     run = subprocess.run([NODE, path], capture_output=True, text=True, encoding='utf-8')
     check('the page\'s rates run in node', (run.returncode, run.stderr.strip()), (0, ''))
-    grid, panel, tooltips = json.loads(run.stdout or '[[], [], []]')
-    check('the ports list: a quiet warning, a quiet port, a judged one, one with no link', grid,
-          ['not enough traffic', 'not enough traffic', '4.97% 100 bad of 2012 frames', '&mdash;'])
+    grid, panel, tooltips, words, drawing, all_cards, new_card = json.loads(run.stdout or '[[], [], [], [], [], [], []]')
+    check('the ports list: a quiet warning, a quiet port, a judged one, one with no link, a new one', grid,
+          ['not enough traffic', 'not enough traffic', '4.97% 100 bad of 2012 frames', '&mdash;', '&mdash;'])
     check('the port\'s own window', panel,
-          ['not enough traffic to judge', 'not enough traffic to judge', '4.97%', '&mdash;'])
+          ['not enough traffic to judge', 'not enough traffic to judge', '4.97%', '&mdash;', '&mdash;'])
     check('the front panel\'s tooltip', tooltips,
-          ['not enough traffic to judge', 'not enough traffic to judge', 'error rate 4.97%', ''])
+          ['not enough traffic to judge', 'not enough traffic to judge', 'error rate 4.97%', '', ''])
+    check('the word for each, its frames and its errors: of the new one nothing is known', words,
+          [['warning', '24', '0'], ['no traffic', '12', '0'], ['failing', '2012', '100'], ['down', '0', '0'],
+           ['unknown', '&mdash;', '&mdash;']])
+    check('the drawing\'s words', drawing,
+          ['warning', 'link up, too little traffic to judge', 'failing', 'down',
+           'first look at this port - measuring from here'])
+    check('the cards count it with the unknown ones', all_cards,
+          [['bad', 'failing 1', 'warning 1 · unknown 1 · no traffic 1 · down 1'], ['warn', '1', 'ports with errors in this window']])
+    check('and where nothing else is there, none of them is green', new_card,
+          [['', 'unknown 1', ''], ['', '0', 'ports with errors in this window']])
+WIDGET = os.path.join(ROOT, 'src', 'opnsense', 'www', 'js', 'widgets', 'LinkHealth.js')
+if NODE is not None:
+    with open(WIDGET, encoding='utf-8') as handle:
+        source = handle.read().replace('export default class', 'class')
+    script = '\n'.join((
+        'class BaseTableWidget {}', source, 'const ports = %s;' % json.dumps(doc['ports']),
+        'const chain = new Proxy(() => chain, {get: () => chain}), $ = () => chain;',
+        'const widget = Object.create(LinkHealth.prototype);',
+        'widget.translations = new Proxy({}, {get: (all, name) => name});',
+        'widget._update = async () => {}; widget.onWidgetTick = async () => {};',
+        'widget.onMarkupRendered().catch(() => {}).then(() => process.stdout.write(JSON.stringify(',
+        '    ports.map((port) => [widget._style(port).label, widget._style(port).rank]))));'))
+    path = os.path.join(WORK, 'widget.js')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(script)
+    run = subprocess.run([NODE, path], capture_output=True, text=True, encoding='utf-8')
+    check('the dashboard\'s words, and where each stands in its list', (json.loads(run.stdout or '[]'), run.stderr.strip()),
+          ([['state_warn', 1], ['state_idle', 5], ['state_fail', 0], ['state_down', 6], ['state_first', 5]], ''))
 
 shutil.rmtree(WORK, ignore_errors=True)
 print('%d failure(s)' % failures if failures else 'all passed')

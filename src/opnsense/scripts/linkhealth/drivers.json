@@ -227,10 +227,12 @@
       "Those two count them, and os-xgs-npu reads their counters every five minutes on the XGS 2100 to 3300",
       "(/var/db/os-xgs-npu/portstats.json). The names here are the ones that file gives them. Where it holds",
       "no reading of a port, the page says that broken frames are not counted there and calls nothing clean.",
+      "asked is the driver whose ports os-xgs-npu reads. Right after a start their first reading is waited for.",
       "",
       "good is what adds up to the frames that arrived whole: the switch's three kinds, or the MAC's one."
     ],
     "drivers": ["oxp", "npup"],
+    "asked": ["oxp"],
     "good": [["in_unicast", "in_broadcast", "in_multicast"], ["in_frames"]],
     "counters": {
       "in_fcs_err":   { "class": "cable",  "label": "CRC errors" },

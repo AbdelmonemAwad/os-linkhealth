@@ -63,6 +63,12 @@
             'fail': "{{ lang._('failing') }}"
         };
 
+        /* "no traffic" is said of a port that was measured. What one carries whose first window has not ended
+           yet, in the first minutes after a start, is not known. */
+        function state_text(state, window_stats) {
+            return state === 'idle' && (window_stats || {}).first ? verdict_text.unknown : (verdict_text[state] || state);
+        }
+
         /* Grey for the four states that are not a judgement at all. A port with too little
            traffic has not been cleared of anything, so it must never be given the green label, and
            neither must one whose broken frames nobody counts ("unknown"). */
@@ -394,8 +400,8 @@
                 "{{ lang._('The light is lit by the coprocessor\'s identify tool, reached over its console through os-xgs-npu, by the printed label; confirmed by eye on an XGS 3300 on 2026-10-17.') }}",
             'An expansion module\'s lights are lit by the same identify tool, by the name the coprocessor\'s board file gives the port; confirmed by eye on an XGS 3300 on 2026-10-17.':
                 "{{ lang._('An expansion module\'s lights are lit by the same identify tool, by the name the coprocessor\'s board file gives the port; confirmed by eye on an XGS 3300 on 2026-10-17.') }}",
-            'Eight RJ45s on the switch chip. Link state is the switch\'s; the counters are the driver\'s per port.':
-                "{{ lang._('Eight RJ45s on the switch chip. Link state is the switch\'s; the counters are the driver\'s per port.') }}",
+            'Eight RJ45s on the switch chip. Link state is the switch\'s, and so is the count of the frames.':
+                "{{ lang._('Eight RJ45s on the switch chip. Link state is the switch\'s, and so is the count of the frames.') }}",
             'The panel lights are the switch\'s, driven from the coprocessor; the host asks the coprocessor\'s own identify tool over its console, through os-xgs-npu, by the printed label. Confirmed by eye on an XGS 3300 on 2026-10-17.':
                 "{{ lang._('The panel lights are the switch\'s, driven from the coprocessor; the host asks the coprocessor\'s own identify tool over its console, through os-xgs-npu, by the printed label. Confirmed by eye on an XGS 3300 on 2026-10-17.') }}",
             'management and console': "{{ lang._('management and console') }}",
@@ -529,7 +535,7 @@
             return names.slice(0, 3).map(function (name) {
                 const label = (meta[name] || {}).label || name;
                 return lh_data(label) + ': ' + lh_num(causes[name]);
-            }).join(', ');
+            }).join(' · ');     /* no comma: an Arabic one is another letter */
         }
 
         function lh_fill(template, values) {
@@ -661,7 +667,7 @@
             rate: function (column, row) {
                 const state = row.verdict_state;
                 const window_stats = row.window || {};
-                if (state === 'down' || state === 'disabled') {
+                if (state === 'down' || state === 'disabled' || (window_stats.first && window_stats.counted !== false)) {
                     return '<span class="lh-muted">&mdash;</span>';
                 }
                 /* An XGS's front port drops them before the host sees any, and where nothing
@@ -694,7 +700,7 @@
                 const state = row.verdict_state;
                 const reasons = (row.verdict || {}).reasons || [];
                 let html = '<span class="label ' + (verdict_class[state] || 'label-default') + '">' +
-                    esc(verdict_text[state] || state) + '</span>';
+                    esc(state_text(state, row.window)) + '</span>';
                 if (reasons.length > 0) {
                     /* the collector puts the reason it judged on first */
                     html += '<span class="lh-sub">' + esc(reason_text(reasons[0], row)) + '</span>';
@@ -988,12 +994,16 @@
             let linked = 0;
             let erring = 0;
             let uncounted = 0;
+            let waiting = 0;    /* ports with a link whose first window has not ended yet */
             ports.forEach(function (port) {
-                const state = (port.verdict || {}).state || 'ok';
+                const window_stats = port.window || {};
+                const judged = (port.verdict || {}).state || 'ok';
+                const state = judged === 'idle' && window_stats.first ? 'unknown' : judged;
                 counts[state] = (counts[state] || 0) + 1;
                 if ((port.link || {}).state === 'active') {
                     linked += 1;
-                    uncounted += (port.window || {}).counted === false ? 1 : 0;
+                    uncounted += window_stats.counted === false ? 1 : 0;
+                    waiting += window_stats.first ? 1 : 0;
                 }
                 if (Number((port.window || {}).error_ppm || 0) > 0) {
                     erring += 1;
@@ -1006,7 +1016,7 @@
                 return counts[state] && state !== worst;
             }).map(function (state) {
                 return (verdict_text[state] || state) + ' ' + counts[state];
-            }).join(', ');
+            }).join(' · ');
             const measured = duration_text(doc.window_seconds);
             $('#ports-cards').empty()
                 .append(card('', 'fa-server', "{{ lang._('Appliance') }}",
@@ -1018,9 +1028,9 @@
                     measured ? "{{ lang._('measured over {duration}') }}".replace('{duration}', measured) : ''))
                 .append(card(tone[worst] || '', 'fa-heartbeat', "{{ lang._('Health') }}",
                     worst ? (verdict_text[worst] || worst) + ' ' + counts[worst] : "{{ lang._('no traffic') }}", rest))
-                .append(card(erring > 0 ? 'warn' : (uncounted > 0 ? '' : 'ok'), 'fa-exclamation-triangle',
+                .append(card(erring > 0 ? 'warn' : (uncounted + waiting > 0 ? '' : 'ok'), 'fa-exclamation-triangle',
                     "{{ lang._('Errors') }}", String(erring), "{{ lang._('ports with errors in this window') }}" +
-                    (uncounted > 0 ? ', ' + "{{ lang._('not counted') }}" + ' ' + uncounted : '')));
+                    (uncounted > 0 ? ' · ' + "{{ lang._('not counted') }}" + ' ' + uncounted : '')));
         }
 
         function render_summary(doc) {
@@ -1155,7 +1165,7 @@
             const reasons = verdict.reasons || [];
             const $content = $('<div class="panel-body"/>');
             $content.append($('<span class="label lh-verdict ' + (verdict_class[state] || 'label-default') + '"/>')
-                .text(verdict_text[state] || state));
+                .text(state_text(state, port.window)));
             if (verdict.since) {
                 $content.append($('<span class="lh-sub lh-tech"/>')
                     .text("{{ lang._('since {time}') }}".replace('{time}', format_time(verdict.since))));
@@ -1178,8 +1188,10 @@
             const state = (port.verdict || {}).state;
             let rate;
             const uncounted = '<span class="lh-muted">' + "{{ lang._('not counted') }}" + '</span>';
-            if (state === 'down' || state === 'disabled') {
-                rate = '<span class="lh-muted">&mdash;</span>';
+            const unmeasured = '<span class="lh-muted">&mdash;</span>';
+            const first = window_stats.first && window_stats.counted !== false;
+            if (state === 'down' || state === 'disabled' || first) {
+                rate = unmeasured;
             } else if (window_stats.counted === false) {
                 rate = uncounted;
             } else if (state === 'idle' || window_stats.rated === false) {
@@ -1193,14 +1205,14 @@
                    cover a quarter of an hour while the document's own window is one minute.
                    Printing the sweep here would put every number beside a period nobody
                    measured it over. */
-                ["{{ lang._('Window length') }}",
+                ["{{ lang._('Window length') }}", window_stats.first ? unmeasured :
                     tech(duration_text(window_stats.seconds || (status_doc || {}).window_seconds))],
-                ["{{ lang._('Frames in') }}", tech(count(window_stats.rx_frames))],
+                ["{{ lang._('Frames in') }}", window_stats.first ? unmeasured : tech(count(window_stats.rx_frames))],
                 ["{{ lang._('Frames out') }}", tech(count(window_stats.tx_frames))],
                 ["{{ lang._('Bytes in') }}", tech(count(window_stats.rx_bytes))],
                 ["{{ lang._('Bytes out') }}", tech(count(window_stats.tx_bytes))],
                 ["{{ lang._('Errors in') }}", window_stats.counted === false ?
-                    uncounted : tech(count(window_stats.rx_errors))],
+                    uncounted : (first ? unmeasured : tech(count(window_stats.rx_errors)))],
                 ["{{ lang._('Errors out') }}", tech(count(window_stats.tx_errors))],
                 ["{{ lang._('Error rate') }}", rate]
             ]), "{{ lang._('Every number here is the change over one window. The totals since boot are not a rate: one healthy port on this machine has carried thousands of input errors since it last came up.') }}");
@@ -1502,7 +1514,7 @@
                 .append($('<span class="lh-port lh-tech"/>').text(port_title(port)))
                 .append(document.createTextNode(' '))
                 .append($('<span class="label ' + (verdict_class[state] || 'label-default') + '"/>')
-                    .text(verdict_text[state] || state))
+                    .text(state_text(state, port.window)))
                 .append($('<span class="lh-sub lh-tech"/>').text([port['if'], port.name].filter(Boolean).join(' · ')));
 
             const panels = [identity_panel(port), verdict_panel(port), identify_panel(port),
@@ -1590,8 +1602,10 @@
                own word for an idle verdict on a port that reports a speed; an idle port with no
                speed stays grey. */
             'quiet': 'text-success',
-            /* So is one whose broken frames nobody counts, and it is faded for the same reason. */
+            /* So is one whose broken frames nobody counts, and one that is measured from here on, and both are
+               faded for the same reason. "first" is the drawing's own word too. */
             'unknown': 'text-success',
+            'first': 'text-success',
             'idle': 'text-muted',
             'down': 'text-muted',
             'disabled': 'text-muted',
@@ -1603,11 +1617,12 @@
         const faceplate_text = $.extend({}, verdict_text, {
             'quiet': "{{ lang._('link up, too little traffic to judge') }}",
             'unknown': "{{ lang._('broken frames are not counted on this port') }}",
+            'first': "{{ lang._('first look at this port - measuring from here') }}",
             'absent': "{{ lang._('not reported') }}"
         });
 
         /* Worst first in the key as well, so it reads in the order the ports list is sorted in. */
-        const faceplate_order = ['fail', 'warn', 'watch', 'ok', 'unknown', 'quiet', 'idle', 'down', 'disabled', 'absent'];
+        const faceplate_order = ['fail', 'warn', 'watch', 'ok', 'unknown', 'first', 'quiet', 'idle', 'down', 'disabled', 'absent'];
 
         /* The last panel document, read by a tooltip as it opens and by the correction dialog in
            the identify file included further down. That file is rendered into this same scope and
@@ -1631,6 +1646,9 @@
            attribute, and the vocabulary of a verdict is closed. */
         function faceplate_state(item) {
             const state = (item || {}).state;
+            if (state === 'idle' && (item || {}).first) {
+                return 'first';
+            }
             if (state === 'idle' && Number((item || {}).speed_mbps) > 0) {
                 return 'quiet';
             }
@@ -1913,7 +1931,7 @@
            that nothing has put under load. */
         function socket_rate(item) {
             const state = faceplate_state(item);
-            if (state === 'down' || state === 'disabled' || state === 'absent' || item.counted === false) {
+            if (state === 'down' || state === 'disabled' || state === 'absent' || item.counted === false || item.first) {
                 return '';
             }
             /* A whole sentence rather than a number, because the answer for a quiet port is not
@@ -2532,6 +2550,11 @@
         opacity: 0.75;
     }
 
+    /* Arabic letters stand higher than Latin ones: the line under a verdict touched its badge */
+    .label + .lh-sub {
+        margin-top: 0.35em;
+    }
+
     .lh-muted {
         opacity: 0.6;
     }
@@ -2741,7 +2764,7 @@
     }
 
     /* A link that is not judged, too quiet or not counted: green, like a clean one, and faded so the two differ. */
-    .lh-fp-quiet, .lh-fp-unknown {
+    .lh-fp-quiet, .lh-fp-unknown, .lh-fp-first {
         opacity: 0.55;
     }
 

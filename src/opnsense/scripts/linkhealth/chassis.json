@@ -541,7 +541,7 @@
           "label": "Port%d",
           "start": 1,
           "bay": "faceplate, 1G copper behind the 88E6193X switch",
-          "note": "Eight RJ45s on the switch chip. Link state is the switch's; the counters are the driver's per port.",
+          "note": "Eight RJ45s on the switch chip. Link state is the switch's, and so is the count of the frames.",
           "identify_led": true,
           "identify": "coprocessor",
           "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over its console, through os-xgs-npu, by the printed label. Confirmed by eye on an XGS 3300 on 2026-10-17."
@@ -599,7 +599,7 @@
           "label": "Port%d",
           "start": 1,
           "bay": "faceplate, 1G copper behind the 88E6193X switch",
-          "note": "Eight RJ45s on the switch chip. Link state is the switch's; the counters are the driver's per port.",
+          "note": "Eight RJ45s on the switch chip. Link state is the switch's, and so is the count of the frames.",
           "identify_led": true,
           "identify": "coprocessor",
           "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over its console, through os-xgs-npu, by the printed label. Confirmed by eye on an XGS 3300 on 2026-10-17."
@@ -657,7 +657,7 @@
           "label": "Port%d",
           "start": 1,
           "bay": "faceplate, 1G copper behind the 88E6193X switch",
-          "note": "Eight RJ45s on the switch chip. Link state is the switch's; the counters are the driver's per port.",
+          "note": "Eight RJ45s on the switch chip. Link state is the switch's, and so is the count of the frames.",
           "identify_led": true,
           "identify": "coprocessor",
           "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over its console, through os-xgs-npu, by the printed label. Confirmed by eye on an XGS 3300 on 2026-10-17."
@@ -1033,7 +1033,7 @@
           "label": "Port%d",
           "start": 1,
           "bay": "faceplate, 1G copper behind the 88E6193X switch",
-          "note": "Eight RJ45s on the switch chip. Link state is the switch's; the counters are the driver's per port.",
+          "note": "Eight RJ45s on the switch chip. Link state is the switch's, and so is the count of the frames.",
           "identify_led": true,
           "identify": "coprocessor",
           "identify_led_note": "The panel lights are the switch's, driven from the coprocessor; the host asks the coprocessor's own identify tool over its console, through os-xgs-npu, by the printed label. Confirmed by eye on an XGS 3300 on 2026-10-17."

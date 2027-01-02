@@ -470,6 +470,16 @@ def read_xgs_ports():
     return by_mac, doc.get('slots') or {}
 
 
+def last_xgs_counters():
+    """(when, printed label -> counters, the coprocessor's family) as os-xgs-npu wrote them last, however old they are."""
+    try:
+        with open(XGS_PORT_COUNTERS, encoding='utf-8') as handle:
+            doc = json.load(handle)
+        return int(doc.get('read_at') or 0), doc.get('ports') or {}, doc.get('family')
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0, {}, None
+
+
 def read_xgs_counters(now=None):
     """(when, printed label -> counters): what arrived at each front port of an XGS, as it was counted there.
 
@@ -477,16 +487,26 @@ def read_xgs_counters(now=None):
     host never hears of it. os-xgs-npu reads what those two count. Empty where it does not - an XGS 87 to 138,
     where reading the switch disturbs the links - and where its last reading is old.
     """
-    try:
-        with open(XGS_PORT_COUNTERS, encoding='utf-8') as handle:
-            doc = json.load(handle)
-        when = int(doc.get('read_at') or 0)
-        ports = doc.get('ports') or {}
-    except (OSError, ValueError, TypeError, AttributeError):
-        return 0, {}
+    when, ports, _ = last_xgs_counters()
     if not when or abs(int(now or time.time()) - when) >= XGS_COUNTERS_OLD:
         return 0, {}
     return when, ports
+
+
+def awaited_xgs_counters(boot, now=None):
+    """Printed label -> the counters read last before the start, or None: the first reading after it is not to come.
+
+    os-xgs-npu reads the ports every five minutes, for the first time some minutes after a start. Until then its
+    last reading is as old as the appliance was off for, and a port whose count begins in a moment is not one that
+    nothing counts. It is one again when that first reading stays away. A reading of a later hour than now was
+    stamped by a clock that was wrong until the network told it the time: it is not one of now, and the next is awaited.
+    Where no port was ever read - at the very first start, or after answers that never came - none is in it. Nothing
+    is awaited from another coprocessor than an XGS 2100's to 3300's: os-xgs-npu asks no other for the ports' counts.
+    """
+    when, ports, family = last_xgs_counters()
+    now = int(now or time.time())
+    asked = family in (None, 'octeontx') and boot <= now < boot + XGS_COUNTERS_OLD
+    return ports if asked and not (ports and boot <= when <= now) else None
 
 
 def front_reading(when, counters, spec):
@@ -686,7 +706,11 @@ def collect():
     near = read_near(interfaces, met)
     chassis, table = read_chassis(chassis_models)
     module_ports, module_slots = read_xgs_ports()
+    boot = boottime()
     counted_at, counted = read_xgs_counters()
+    if counted_at < boot:       # the counters have begun again since, and no window leads from one to the other
+        counted_at, counted = 0, {}
+    awaited = None if counted else awaited_xgs_counters(boot)
     pci = read_pci()
     # who introduces themselves on each cable, when lldpd is installed to ask
     lldp = neighbours.by_interface()
@@ -791,8 +815,10 @@ def collect():
         friendly, confkey = descriptions.get(name, ('', ''))
 
         # The driver of an XGS's front port counts no broken frame. What was counted at the port itself stands
-        # in for it, and where nothing was, the port says so instead of being called clean.
+        # in for it, and where nothing was, the port says so instead of being called clean. Right after a start
+        # its count is only still to come, unless the last reading before the start could not tell it.
         front = None
+        coming = False
         mine = dict(totals.get(name, {}))
         if driver_base in drivers['front_ports']['drivers']:
             front = front_reading(counted_at, counted.get(label), drivers['front_ports'])
@@ -803,6 +829,8 @@ def collect():
                 caps.append('COUNTERS')
             else:
                 caps.remove('NETSTAT')
+                coming = awaited is not None and driver_base in drivers['front_ports']['asked'] and (
+                    label not in awaited or front_reading(1, awaited[label], drivers['front_ports']) is not None)
 
         serves = []
         for mac in sorted(behind.get(name, [])):
@@ -850,7 +878,8 @@ def collect():
             },
             'totals': mine,
             # whether anything counts the frames that arrive broken here, and when and how many it counted
-            'counted': front is not None or driver_base not in drivers['front_ports']['drivers'],
+            'counted': front is not None or coming or driver_base not in drivers['front_ports']['drivers'],
+            'awaited': coming,
             'front': {key: front[key] for key in ('at', 'frames')} if front else None,
             'counters': counters,
             'counter_meta': counter_meta,

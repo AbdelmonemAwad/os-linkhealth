@@ -501,6 +501,11 @@ check('a recipient the server does not know: said, and the other one is mailed',
       (len(peer.taken), said('mailed'), said('refused')),
       (1, ['mailed 1 fault(s) and 0 recovery(ies) to noc@example.net'], ['the mail server refused desk@example.net']))
 
+check('what was broken is named in the language of the mail, the largest first, and by its own name where nobody has one',
+      alerts._causes(str.upper, {'rx_fcs_error': 2, 'rx_runt': 1, 'rx_over': 1200},
+                     {'counter_meta': {'rx_fcs_error': {'label': 'CRC errors'}, 'rx_over': {'label': 'too long'}}}),
+      'TOO LONG: 1,200 \u00b7 CRC ERRORS: 2 \u00b7 RX_RUNT: 1')
+
 shutil.rmtree(WORK, ignore_errors=True)
 print('%d failure(s)' % failures if failures else 'all passed')
 sys.exit(1 if failures else 0)
