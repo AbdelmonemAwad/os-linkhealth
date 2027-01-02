@@ -51,6 +51,19 @@ notes](https://github.com/AbdelmonemAwad/os-linkhealth/releases/tag/v1.0.16)).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#the-fault-that-produced-this-plugin">The fault that produced this plugin</a> &middot; <a href="#verdict-states">Verdict states</a> &middot; <a href="#what-a-port-can-tell-you">What a port can tell you</a> &middot; <a href="#the-page">The page</a> &middot; <a href="#the-front-panel-and-why-it-is-drawn-rather-than-photographed">The front panel, and why it is drawn rather than photographed</a> &middot; <a href="#the-load-test">The load test</a> &middot; <a href="#alerts">Alerts</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#how-it-works">How it works</a> &middot; <a href="#port-labels-and-adding-your-appliance">Port labels, and adding your appliance</a> &middot; <a href="#known-limitations">Known limitations</a> &middot; <a href="#in-the-xgs-image">In the XGS image</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#license">License</a></p>
 
+<p>
+<a href="https://npuforge.org/docs/manual/link-health/"><picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-linkhealth-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-linkhealth-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-linkhealth-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-linkhealth-narrow-light.svg">
+  <img src="https://npuforge.org/readme/tour/os-linkhealth-light.svg" alt="XGS: Link Health in OPNsense on an XGS 3300, one tab after the other, and under each page what was measured: 3.81 % of all frames came in broken over a link that was up at 10 Gbit/s, with good light and no warning; 36 models of the XGS range are drawn from their layout, and 14 expansion modules; − 2.70 dBm of light and 53.8 °C: everything a module said was right while the frames were not; 0.64 % of one core for a look at twenty ports every minute." width="100%">
+</picture></a>
+</p>
+
+**Its page** on the second XGS 3300 with the lab's own traffic, one tab after the other, and under each what was
+measured. What each part of it does, step by step: [the user guide](https://npuforge.org/docs/manual/link-health/).
+
 ## What it does
 
 - Reads the hardware error counters of every physical port once a minute and judges each port on
