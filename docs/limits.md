@@ -116,8 +116,9 @@ one, and is mailed about at the second reading in a row.
 On an XGS 87, 107, 116, 126, 136 and 138 those counters are not read: reading them disturbed the
 coprocessor's own work on the same bus, and it then reported ports down that were up. So there the page
 says **broken frames are not counted on this port**, in grey, and offers no number: not clean, and not
-a fault either. The same stands on any front port whose counters were not read for 15 minutes. Release
-1.0.14 and older took the driver's 0 for a count and called such a port clean.
+a fault either. The same stands on any front port whose counters were not read for 15 minutes, except in
+the first 15 minutes after a start, while the first reading is still to come. Release 1.0.14 and older
+took the driver's 0 for a count and called such a port clean.
 
 What these ports are judged by all the same is their speed and the losses of their link, which is where
 a broken pair in a copper cable shows first.

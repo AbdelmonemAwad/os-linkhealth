@@ -146,7 +146,11 @@ is what the load test is for.
 dropped behind the socket, before the firewall sees it, so the driver's own error total stays at 0
 whatever the cable does. Where nothing else has counted those frames there is no error rate, and the
 page does not call the port clean, however much it carries. Its speed and its flaps are judged like any
-other port's. [docs/limits.md](docs/limits.md) says on which models that is.
+other port's. [docs/limits.md](docs/limits.md) says on which models that is. On the models where they are
+counted, they are read every five minutes, for the first time some minutes after a start, and a port is
+judged by what came between two readings. Until the second one the page calls it unknown, "first look at
+this port - measuring from here", and a speed below its own is said without a warning. Where the first
+one stays away for a quarter of an hour, the page says that the port is not counted.
 
 A small window is not thrown away, though — it is added to the one before it, and the error rate
 waits until there are enough frames to mean something. This machine has gigabit ports carrying a
@@ -444,7 +448,7 @@ What keeps the mailbox usable:
 - a fault that **comes and goes** is mailed again when it is back, and from then on its end is told
   only after a whole cooldown without it, so a cable at the edge is a mail every six hours and not
   one at each turn;
-- the **first window after a reboot only establishes the baseline** and never alerts. A reboot is
+- the **first window after a reboot only establishes the baseline**: it never alerts, and it ends no fault. A reboot is
   detected from `kern.boottime`, so counters that climb past their previous values after a restart
   do not look like an error storm.
 
@@ -625,8 +629,8 @@ not be updated either. Build a new package from a newer tag and `pkg add -f` it.
   `node_exporter_textfile_dir` of the `os-node_exporter` plugin and it creates the directory
   itself when the service starts, so nothing is exported until you actually run node_exporter
   (measured here). The file is taken away when the export or the plugin is switched off, so no old
-  numbers are served. A port whose broken frames nothing counts has no error lines in it, for a 0 would
-  say that none came.
+  numbers are served. A port whose broken frames nothing counts has no error lines in it, and one whose
+  first window has not ended has no error rate, for a 0 would say that none came.
 - Neighbour identity is left to `os-lldpd` if it is installed; this plugin does not implement LLDP.
   Long-term graphing is left to whatever already collects it. This plugin owns the verdict, not
   the time series.

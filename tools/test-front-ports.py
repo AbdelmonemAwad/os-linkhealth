@@ -23,6 +23,7 @@ the port counters in. What is held:
 - a loss of the link in the time of a reading is no evidence against the cable;
 - a coprocessor that started again, and a change between the port's own count and the host's, is a new beginning
   and not a window full of errors;
+- after a start no reading from before it is used, and nothing is said of a port's frames until two came after it;
 - a speed below the port's own is a warning and a mail on a port that is not counted too, and so is its end;
 - a fault whose port is no longer counted ends after an hour, and the mail says why;
 - node_exporter is given no 0 for what nobody counts;
@@ -74,7 +75,7 @@ COUNTED = ('in_unicast', 'in_broadcast', 'in_multicast', 'in_undersize', 'in_fra
 OWN_MAC = ('in_frames', 'in_good_octets', 'in_dmac_drop', 'in_fifo_drop', 'in_errors')
 clock = [0]
 MAILS, HOST, FRONT = [], {}, {}
-board = ['3300r1']
+board, booted = ['3300r1'], [BOOT]
 
 linkhealth.CONFIG = alerts.CONFIG = collector.CONFIG_XML = os.path.join(WORK, 'config.xml')
 with open(linkhealth.CONFIG, 'w', encoding='utf-8', newline='\n') as handle:
@@ -126,7 +127,7 @@ def answer(args):
                 'smbios.planar.serial="%s"\nsmbios.system.product="XGS"\nsmbios.system.version="%s"\n' % (
                     ('17', 'x', '3300r1') if board[0] == '3300r1' else ('08', 'AMDA0201-0002', '136r1')))
     if tool == 'sysctl' and args[2] == 'kern.boottime':
-        return '{ sec = %d, usec = 0 } Mon Sep 21 14:13:20 2026\n' % BOOT
+        return '{ sec = %d, usec = 0 } Mon Sep 21 14:13:20 2026\n' % booted[0]
     if tool == 'arp':       # the machine the test is sent to was met on each port there is
         return ''.join('? (192.0.2.10) at 02:00:00:00:00:77 on %s expires in 900 seconds [ethernet]\n' % name for name in HOST)
     return ''
@@ -150,7 +151,7 @@ def fresh(kind='3300r1'):
     for path in (collector.XGS_PORT_COUNTERS, collector.XGS_PORTS):
         if os.path.exists(path):
             os.unlink(path)
-    board[0] = kind
+    board[0], booted[0] = kind, BOOT
     HOST.clear()
     FRONT.clear()
     del MAILS[:]
@@ -266,7 +267,8 @@ write_reading()
 first = look()[0]['oxp4']
 check('the first look begins to measure', said(first), ('idle', ['baseline']))
 between = look()[0]['oxp4']
-check('until the next reading nothing is known of it', said(between), ('idle', ['gathering']))
+check('until the next reading nothing is known of it', (said(between), between['window'].get('first')),
+      (('idle', ['baseline']), True))
 clock[0] += 180
 entries, mails = five('oxp4', 'Port3')
 check('then it is clean for five looks, with the numbers of the port and its own five minutes',
@@ -351,6 +353,168 @@ entries, mails = five('oxp4', 'Port3', in_fcs_err=5000)
 check('read again: a new beginning, and not the errors of an hour', (said(entries[0]), window(entries[0]), MAILS),
       (('idle', ['baseline']), (0, 0, 0), []))
 
+# (g2) right after a start the last reading is from before it, and the first one after it is still to come
+def started(seconds, off=3600, kind='3300r1'):
+    """An appliance that was off for an hour and has been up for this long: a port it read before, one it never
+    read, as a module's that was put in meanwhile, one whose count could not be told, and one without a cable."""
+    fresh(kind)
+    HOST.update({'oxp4': {'frames': 900000}, 'oxp5': {'frames': 900000}, 'oxp6': {'frames': 900000},
+                 'oxp7': {'frames': 9, 'link': False}})
+    arrives('Port3', 104702740, in_fcs_err=5945)
+    arrives('Port5', 5)
+    FRONT['Port5']['in_unicast'] = None
+    arrives('Port6', 1000)
+    write_reading(BOOT - off)
+    clock[0] = BOOT + seconds
+
+
+started(60)
+runs = [look()[0] for _ in range(4)]
+check('a port that was read before the start: measuring begins, at each look until its first reading',
+      [(said(run['oxp4']), window(run['oxp4'])) for run in runs], [(('idle', ['baseline']), (0, 0, 0))] * 4)
+check('it has no rate and no total yet, and the page is told why',
+      [runs[3]['oxp4']['window'].get(key) for key in ('rated', 'counted', 'awaited', 'first')]
+      + [runs[3]['oxp4']['totals']['rx_errors']], [False, True, True, True, 0])
+check('so it does for one that was never read, and one whose count could not be told is not counted',
+      [(said(runs[3][name]), runs[3][name]['window'].get('awaited')) for name in ('oxp5', 'oxp6')],
+      [(('idle', ['baseline']), True), (('unknown', ['uncounted']), None)])
+check('a port without a cable is down', said(runs[3]['oxp7']), ('down', ['down']))
+drawn = {item['label']: item for row in linkhealth.faceplate()['rows'] for item in row['items']}
+check('the drawing is told that its first window is still to come',
+      [(drawn[name]['state'], drawn[name]['counted'], drawn[name]['first']) for name in ('Port3', 'Port5')],
+      [('idle', True, True), ('unknown', False, False)])
+exporters.write(linkhealth.sweep(clock[0]), WORK)
+with open(os.path.join(WORK, exporters.FILENAME), encoding='utf-8') as handle:
+    lines = handle.read().splitlines()
+check('no number of errors goes out for it, not even a zero',
+      [line for line in lines if line.startswith(('linkhealth_port_rx_errors_total{', 'linkhealth_port_error_ppm{'))
+       and 'label="Port3"' in line], [])
+entries, mails = five('oxp4', 'Port3', frames=0)
+check('the first reading begins the window, and until the second one nothing is known of the port',
+      [(said(entry)[1], entry['window'].get('awaited'), entry['window'].get('first')) for entry in entries],
+      [(['baseline'], None, True)] * 5)
+exporters.write(linkhealth.current(), WORK)
+with open(os.path.join(WORK, exporters.FILENAME), encoding='utf-8') as handle:
+    lines = handle.read().splitlines()
+check('and until then its errors since the start go out, and no rate',
+      [line.split('{', 1)[0] + line.rsplit('}', 1)[1] for line in lines
+       if line.startswith(('linkhealth_port_rx_errors_total{', 'linkhealth_port_error_ppm{')) and 'label="Port3"' in line],
+      ['linkhealth_port_rx_errors_total 5945'])
+three = [entry for entry in linkhealth.current()['ports'] if entry['if'] == 'oxp4']
+subject, page, text = alerts.compose(linkhealth.current(), three, [], 'en_US')
+check('a test mail says of it what the page says: unknown, and not without traffic',
+      (text.strip().splitlines()[-1], '<b style="color:#888">unknown</b>' in page),
+      ('Port3 [unknown] first look at this port - measuring from here', True))
+entries, mails = five('oxp4', 'Port3', in_fcs_err=650)
+check('the second one is judged', (said(entries[0]), window(entries[0]), entries[0]['window'].get('first')),
+      (('fail', ['errors_fail']), (650, 50650, 12833), None))
+entries, mails = five('oxp4', 'Port3', frames=12)
+check('and after it a quiet one is measured', (said(entries[0]), entries[0]['window'].get('first')),
+      (('idle', ['gathering']), None))
+
+started(600)
+runs = [look() for _ in range(75)]
+check('a first reading that stays away: a quarter of an hour after the start the port is not counted',
+      [said(entries['oxp4'])[1] for entries, _ in runs[:6]], [['baseline']] * 4 + [['uncounted']] * 2)
+check('and nobody is mailed for it', MAILS, [])
+found = []
+for at, boot in ((BOOT - 1, BOOT), (BOOT, BOOT), (BOOT - 1, 0), (0, BOOT)):
+    write_reading(at)
+    found.append(collector.awaited_xgs_counters(boot, BOOT + 899) == FRONT)
+write_reading(BOOT - 1)
+found += [collector.awaited_xgs_counters(BOOT, now) == FRONT for now in (BOOT - 1, BOOT, BOOT + 900)]
+check('only until a reading after the start, and only for a quarter of an hour after it', found,
+      [True, False, False, True, False, True, False])
+write_reading(BOOT + 5000)
+found = [collector.awaited_xgs_counters(BOOT, BOOT + seconds) == FRONT for seconds in (60, 899, 900, 5000)]
+check('one of a later hour than now is from before the start too: the clock was wrong', found, [True, True, False, False])
+
+# (g2b) the very first start: os-xgs-npu was put on a moment ago, and no port was ever read
+def first_start(seconds, doc, kind='3300r1', name='oxp4'):
+    """What is said of a port with a link, this long after the start, with this answer of os-xgs-npu or with none."""
+    fresh(kind)
+    HOST[name] = {'frames': 900000}
+    if doc is not None:
+        with open(collector.XGS_PORT_COUNTERS, 'w', encoding='utf-8') as out:
+            out.write(doc if isinstance(doc, str) else json.dumps(doc))
+    clock[0] = BOOT + seconds - 60
+    run = look()[0][name]
+    return said(run), run['window'].get('awaited')
+
+
+TOLD = {'at': BOOT + 30, 'read_at': BOOT + 30, 'family': 'octeontx', 'error': 'the coprocessor did not answer'}
+AWAITED, UNCOUNTED = (('idle', ['baseline']), True), (('unknown', ['uncounted']), None)
+check('at the very first start the first reading is waited for: before there is a file, after one that failed, and '
+      'with a file that is none',
+      [first_start(*case) for case in ((60, None), (899, None), (60, TOLD), (60, '[1]'), (60, '{'))], [AWAITED] * 5)
+check('and not for longer than a quarter of an hour', [first_start(900, None), first_start(900, TOLD)], [UNCOUNTED] * 2)
+check('nor where the ports are not read: an XGS 87 to 138, and another coprocessor',
+      [first_start(60, None, '136r1', 'npup3'), first_start(60, dict(TOLD, family='armada'), '136r1', 'npup3'),
+       first_start(60, dict(TOLD, family='octeontx2'))], [UNCOUNTED] * 3)
+first_start(60, None)
+arrives('Port3', 104702740, in_fcs_err=5945)
+entries, mails = five('oxp4', 'Port3', frames=0)
+check('the first reading begins the window', [said(entry) for entry in entries], [('idle', ['baseline'])] * 5)
+entries, mails = five('oxp4', 'Port3', in_fcs_err=650)
+check('and the second one is judged', (said(entries[0]), window(entries[0])), (('fail', ['errors_fail']), (650, 50650, 12833)))
+
+# (g3) off for five minutes only: the last reading is young, and its counters have begun again since
+started(60, off=300)
+run = look()[0]['oxp4']
+check('a reading from before the start is none, however young', (said(run), run['window'].get('awaited')),
+      (('idle', ['baseline']), True))
+entries, mails = five('oxp4', 'Port3', frames=1500, in_fcs_err=20)
+check('counters that have passed their old values by then are no window of errors',
+      ([said(entry) for entry in entries], mails), ([('idle', ['baseline'])] * 5, []))
+
+# (g4) what was known before the start: a fault that was mailed, and a speed below the port's own
+fresh()
+booted[0], clock[0] = BOOT - 864000, BOOT - 7200
+HOST['oxp4'] = {'frames': 900000}
+arrives('Port3', 1000)
+write_reading()
+look()
+clock[0] += 240
+mails = [mail for _ in range(2) for _, mail in five('oxp4', 'Port3', in_fcs_err=600)[1]]
+check('a fault, mailed before the start', len(mails), 1)
+booted[0], clock[0] = BOOT, BOOT + 60
+HOST['oxp4'] = {'frames': 0}
+FRONT['Port3'] = dict.fromkeys(COUNTED, 0)
+runs = [look() for _ in range(3)]
+check('after it the port is measured anew, and nobody is told that it is clean',
+      [(said(entries['oxp4']), mails) for entries, mails in runs], [(('idle', ['baseline']), [])] * 3)
+told = [five('oxp4', 'Port3') for _ in range(3)]
+check('the end of the fault is mailed after two clean readings', [mails for _, mails in told],
+      [[], [], [(0, 'Port3 is clean again')]])
+fresh()
+booted[0], clock[0] = BOOT - 864000, BOOT - 7200
+HOST['oxp4'] = {'frames': 900000, 'speed': '100baseTX'}
+arrives('Port3', 1000)
+write_reading()
+look()
+clock[0] += 240
+mails = [mail for _ in range(2) for _, mail in five('oxp4', 'Port3')[1]]
+check('a speed below its own, mailed before the start', len(mails), 1)
+booted[0], clock[0] = BOOT, BOOT + 60
+HOST['oxp4'] = {'frames': 0}
+FRONT['Port3'] = dict.fromkeys(COUNTED, 0)
+runs = [look() for _ in range(4)]
+told = [five('oxp4', 'Port3') for _ in range(3)]
+check('the cable was replaced meanwhile: nobody is told that the port is clean before it has been measured',
+      ([mails for _, mails in runs], [mails for _, mails in told]),
+      ([[]] * 4, [[], [(1, 'Port3 is clean again')], []]))
+started(60)
+HOST['oxp4']['speed'] = '100baseTX'
+runs = [look() for _ in range(3)]
+check('a speed below its own is said at once', [(said(entries['oxp4']), mails) for entries, mails in runs],
+      [(('idle', ['downshift', 'baseline']), [])] * 3)
+told = [five('oxp4', 'Port3') for _ in range(2)]
+check('and is a warning and a mail from the second reading on',
+      [(said(entries[0]), mails) for entries, mails in told],
+      [(('idle', ['downshift', 'baseline']), []),
+       (('warn', ['downshift']), [(1, 'Port3: negotiated 100 Mbit/s where the port supports 1 Gbit/s - usually a broken '
+                                      'pair in the cable')])])
+
 # (h) a quiet port gathers its readings up to an hour
 fresh()
 HOST['oxp4'] = {'frames': 9, 'each': 12}
@@ -407,7 +571,11 @@ TEXTFILES = os.path.join(WORK, 'textfiles')
 os.mkdir(TEXTFILES)
 fresh()
 HOST.update({'oxp4': {'frames': 900000}, 'oxp5': {'frames': 900000}})
-arrives('Port3', 1000, in_fcs_err=12)
+arrives('Port3', 1000, in_fcs_err=2)
+write_reading()
+look()
+clock[0] += 240
+arrives('Port3', 9990, in_fcs_err=10)
 write_reading()
 exporters.write(linkhealth.sweep(clock[0]), TEXTFILES)
 with open(os.path.join(TEXTFILES, exporters.FILENAME), encoding='utf-8') as handle:
@@ -415,7 +583,7 @@ with open(os.path.join(TEXTFILES, exporters.FILENAME), encoding='utf-8') as hand
 check('the errors of the port that is counted, and no line for the other',
       [line.split('{', 1)[0] + ' ' + line.split('label="', 1)[1].split('"')[0] + line.rsplit('}', 1)[1]
        for line in lines if line.startswith(('linkhealth_port_rx_errors', 'linkhealth_port_error', 'linkhealth_port_state'))],
-      ['linkhealth_port_state Port3 1', 'linkhealth_port_state Port4 1', 'linkhealth_port_error_ppm Port3 0',
+      ['linkhealth_port_state Port3 6', 'linkhealth_port_state Port4 1', 'linkhealth_port_error_ppm Port3 1000',
        'linkhealth_port_rx_errors_total Port3 12'])
 
 # (l) the load test
@@ -443,13 +611,14 @@ loadtest.time = types.SimpleNamespace(time=lambda: clock[0], sleep=lambda second
 silent, broken = [False], [0]
 
 
-def flood(name='oxp4', quiet=False, bad=0):
+def flood(name='oxp4', quiet=False, bad=0, up=864000, last=280):
     del RUN[:]
     silent[0], broken[0] = quiet, bad
     fresh()
     HOST.update({'oxp4': {'frames': 900000}, 'oxp5': {'frames': 900000}})
     arrives('Port3', 1000, in_fcs_err=7)
-    write_reading(clock[0] - 280)
+    clock[0] = BOOT + up
+    write_reading(clock[0] - last)
     arrives('Port3', 3000, in_fcs_err=90)       # since that reading, and before the test
     result = loadtest.run(name, '192.0.2.10')
     return result.get('verdict') or result.get('message'), result.get('errors'), result.get('frames'), RUN
@@ -459,6 +628,10 @@ check('a test reads before its flood and after it, and counts what the flood bro
       ('clean', 0, 20000, ['configctl', 'ping', 'configctl']))
 check('30 broken frames in it', flood(bad=30), ('failing', 30, 20030, ['configctl', 'ping', 'configctl']))
 check('no answer from the coprocessor: no flood, and no verdict', flood(quiet=True),
+      ('the counters of this port could not be read now', None, None, ['configctl']))
+check('two minutes after a start the ports are read first', flood(bad=30, up=120, last=3600),
+      ('failing', 30, 20030, ['configctl', 'ping', 'configctl']))
+check('and where that reading does not come, it says so', flood(quiet=True, up=120, last=3600),
       ('the counters of this port could not be read now', None, None, ['configctl']))
 check('a port that is not counted is not flooded for nothing', flood('oxp5'),
       ('broken frames are not counted on this port, so a test would say nothing about its cable', None, None, []))

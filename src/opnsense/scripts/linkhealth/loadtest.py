@@ -180,8 +180,8 @@ def run(interface, target=None, count=None, payload=None, thresholds=None):
         if target and not at_hand(interface, port, target):
             return _gave_up(interface, started, '%s is not at the end of this port\'s cable, so nothing was sent to it' % target)
         reading = port.get('front')
-        if reading:
-            # what came in since the last reading is not this test's
+        if reading or port.get('awaited'):
+            # what came in since the last reading is not this test's, and right after a start there is none yet
             _read_now()
             before, port = _counters(interface)
             if port is None or not port.get('front') or port['front']['at'] < started:

@@ -258,8 +258,11 @@ def sweep(now=None, quiet=False):
         new_baseline[device] = {'counters': sample, 'optics': port.get('optics'), **module}
         if front:
             new_baseline[device]['read_at'] = clock
-        # The port's own count and the host's are two counts, and the difference between them is no window.
+        # The port's own count and the host's are two counts, and the difference between them is no window. Until the
+        # first reading after a start there is no window either: the host's count knows no broken frame.
         before = previous.get('counters') if bool(previous.get('read_at')) == bool(front) else None
+        if port.get('awaited'):
+            before = None
         since = previous['read_at'] if front and before else clock - window
         held = bool(front and before) and since == clock
 
@@ -277,6 +280,9 @@ def sweep(now=None, quiet=False):
             verdicts.broken(port, deltas) if usable and not changed and not held else None)
         gathering = entry
         standing = entry.pop('judged', None)
+        # Nothing is known of a port's frames before its first window has ended, and the one of an XGS's front port
+        # ends with the second reading after a start.
+        first = not usable or held and not standing and entry.get('since') == clock
         if standing and held:
             gathering = dict(entry, judged=standing)
             entry, total_frames, age, ready = standing, standing['frames'], standing['seconds'], True
@@ -292,8 +298,8 @@ def sweep(now=None, quiet=False):
                 {'code': 'not_watched', 'severity': 'info',
                  'text': 'this port is not being watched', 'params': {}}]}
             gathered_ports[device] = gathering
-        elif not usable:
-            judgement = verdicts.judge(port, deltas, usable, events.get(device),
+        elif first:
+            judgement = verdicts.judge(port, deltas, False, events.get(device),
                                        thresholds, window)
             gathered_ports[device] = state.reset_accumulator_entry(clock)
         elif ready:
@@ -352,8 +358,11 @@ def sweep(now=None, quiet=False):
                 'error_ppm': judgement.get('ppm', 0),
                 # whether that rate is one: the 0 of a port with too few frames is not
                 'rated': 'ppm' in judgement,
-                # whether anything counts broken frames here, and whether this window was there at the last look
+                # whether anything counts broken frames here, whether the first count since the start is still to
+                # come, whether the first window is, and whether this window was there at the last look
                 'counted': port.get('counted', True),
+                **({'awaited': True} if port.get('awaited') else {}),
+                **({'first': True} if first else {}),
                 **({'held': held} if front else {}),
                 'ready': ready,
                 # the looks it was gathered in with the link steady, and those of them with broken frames
@@ -484,7 +493,8 @@ def faceplate():
                 'reason': 'no faceplate drawing for this model yet',
                 'chassis': status.get('chassis'),
                 'ports': [{'label': p['label'], 'if': p['if'],
-                           'state': p['verdict']['state']} for p in status.get('ports', [])]}
+                           'state': p['verdict']['state'],
+                           'first': bool((p.get('window') or {}).get('first'))} for p in status.get('ports', [])]}
 
     rows = []
     for row in model.get('rows', []):
@@ -514,6 +524,7 @@ def faceplate():
                 'error_ppm': (port.get('window') or {}).get('error_ppm', 0) if port else 0,
                 'rated': (port.get('window') or {}).get('rated', True) if port else False,
                 'counted': (port.get('window') or {}).get('counted', True) if port else True,
+                'first': bool((port.get('window') or {}).get('first')) if port else False,
                 'speed_mbps': (port.get('link') or {}).get('speed_mbps', 0) if port else 0,
                 'serves': port.get('serves', []) if port else [],
                 'can_identify': bool(port and 'IDENTIFY_LED' in port.get('caps', [])),
@@ -553,6 +564,7 @@ def faceplate():
                 'error_ppm': (port.get('window') or {}).get('error_ppm', 0) if port else 0,
                 'rated': (port.get('window') or {}).get('rated', True) if port else False,
                 'counted': (port.get('window') or {}).get('counted', True) if port else True,
+                'first': bool((port.get('window') or {}).get('first')) if port else False,
                 'speed_mbps': (port.get('link') or {}).get('speed_mbps', 0) if port else 0,
                 'serves': port.get('serves', []) if port else [],
                 'can_identify': bool(port and 'IDENTIFY_LED' in port.get('caps', [])),

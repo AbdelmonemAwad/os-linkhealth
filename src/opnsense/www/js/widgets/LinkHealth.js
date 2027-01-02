@@ -157,6 +157,10 @@ export default class LinkHealth extends BaseTableWidget {
                 rank: 4, icon: 'fa-circle', fill: 0.18,
                 iconColour: 'text-muted', textColour: 'text-muted', label: this.translations.state_unknown
             },
+            first: {
+                rank: 5, icon: 'fa-circle', fill: 0.18,
+                iconColour: 'text-muted', textColour: 'text-muted', label: this.translations.state_first
+            },
             idle: {
                 rank: 5, icon: 'fa-circle', fill: 0.18,
                 iconColour: 'text-muted', textColour: 'text-muted', label: this.translations.state_idle
@@ -335,7 +339,7 @@ export default class LinkHealth extends BaseTableWidget {
            handful of parts per million a few hundred frames can produce stays off the line, a
            dark port has no window to have a rate over at all, and of an unknown one nobody counted
            the frames that arrived broken. */
-        if (state !== 'idle' && state !== 'down' && state !== 'disabled' && state !== 'unknown') {
+        if (state !== 'idle' && state !== 'first' && state !== 'down' && state !== 'disabled' && state !== 'unknown') {
             const rate = this._errorRate(this._ppm(port));
             if (rate !== '') {
                 verdict.push(`<span dir="ltr" class="${style.textColour}">${rate}</span>`);
@@ -636,6 +640,10 @@ export default class LinkHealth extends BaseTableWidget {
 
     _state(port) {
         const state = port.verdict ? port.verdict.state : '';
+        /* an idle port carried too little to be judged; of one whose first window has not ended yet that is not known */
+        if (state === 'idle' && port.window && port.window.first) {
+            return 'first';
+        }
         return typeof state === 'string' ? state : '';
     }
 

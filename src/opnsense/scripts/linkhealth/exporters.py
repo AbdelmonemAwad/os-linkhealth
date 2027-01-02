@@ -91,8 +91,9 @@ def write(status, directory=TEXTFILE_DIR):
         optics = port.get('optics') or {}
 
         lines.append('linkhealth_port_state{%s} %d' % (labels, STATE_VALUE.get(verdict['state'], 1)))
-        if window.get('counted', True):     # a 0 would say that none arrived broken
-            rates.append('linkhealth_port_error_ppm{%s} %d' % (labels, window.get('error_ppm', 0)))
+        if window.get('counted', True) and not window.get('awaited'):    # a 0 would say that none arrived broken
+            if not window.get('first'):
+                rates.append('linkhealth_port_error_ppm{%s} %d' % (labels, window.get('error_ppm', 0)))
             errors.append('linkhealth_port_rx_errors_total{%s} %d' % (labels, totals.get('rx_errors', 0)))
         frames.append('linkhealth_port_rx_frames_total{%s} %d' % (labels, totals.get('rx_frames', 0)))
         speed.append('linkhealth_port_speed_mbps{%s} %d' % (labels, link.get('speed_mbps', 0)))

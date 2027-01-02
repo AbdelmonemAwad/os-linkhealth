@@ -202,7 +202,8 @@ OWN_TEXT = (SUBJECT_FAULT, SUBJECT_RECOVERY, HEADING, FOOTER, TEST_PREFIX)
 
 
 def mail_strings():
-    """Every msgid this file can ask the catalogue for.
+    """Every msgid this file can ask the catalogue for, but for the names of a driver's counters (_causes): those
+    are the collector's, and the page asks for them too.
 
     tools/check-strings.py reads this list rather than guessing at the source,
     so a sentence added to a message and forgotten in the catalogue fails the
@@ -307,21 +308,14 @@ def _speed(say, mbps):
 
 
 def _causes(say, causes, port):
-    """The three biggest named counters behind an error rate, largest first.
-
-    The counter names themselves are left exactly as the driver map gives
-    them. The page prints them through its data-string map, which does not
-    carry counter labels, so both come out in English - and both being wrong
-    in the same way is the condition this file is written to keep. When those
-    labels are catalogued, they must be catalogued for both at once.
-    """
+    """The three biggest named counters behind an error rate, largest first: named and parted as the page does it."""
     counts = causes or {}
     meta = (port or {}).get('counter_meta') or {}
     names = sorted(counts, key=lambda name: -counts[name])
     if not names:
         return say('the driver reports errors but cannot say which kind')
-    return ', '.join('%s: %s' % ((meta.get(name) or {}).get('label') or name, _count(counts[name]))
-                     for name in names[:3])
+    return ' \u00b7 '.join('%s: %s' % (say((meta.get(name) or {}).get('label') or name), _count(counts[name]))
+                         for name in names[:3])
 
 
 def reason_text(say, reason, port=None):
@@ -369,6 +363,12 @@ def reason_text(say, reason, port=None):
         values = {}
 
     return _fill(say(template), values)
+
+
+def shown(port):
+    """A port's state as the page shows it: until its first window has ended it is unknown, and not without traffic."""
+    state = port['verdict']['state']
+    return 'unknown' if state == 'idle' and (port.get('window') or {}).get('first') else state
 
 
 def verdict_word(say, state):
@@ -568,6 +568,8 @@ def decide(status, previous, options, now=None):
                 kind = 'fault' if held and seen.get('kind') == 'fault' else 'unproven'
         spell = seen.get('spell', seen.get('streak', 0)) + 1 \
             if seen.get('kind', _kind(seen.get('state'))) == kind else 1
+        if kind == 'clean' and window.get('first'):
+            spell = 0       # nothing is known of it until its first window has ended: no look without a fault
 
         entry = {
             'state': state,
@@ -688,15 +690,15 @@ def compose(status, faults, recoveries, language='default'):
     # more", because it has a detail page to open. A mail has nowhere to click,
     # so it carries all of them.
     for port in list(faults) + list(recoveries):
-        verdict = port['verdict']
+        verdict, state = port['verdict'], shown(port)
         colour = {'fail': '#c0392b', 'warn': '#e67e22', 'watch': '#f1c40f',
-                  'down': '#888', 'disabled': '#888', 'unknown': '#888'}.get(verdict['state'], '#27ae60')
+                  'down': '#888', 'disabled': '#888', 'unknown': '#888'}.get(state, '#27ae60')
         where = port.get('name') or ''
         serves = ', '.join(port.get('serves') or [])
         under = [html.escape('%s (%s)' % (where, port['if']) if where else port['if'])]
         if serves:
             under.append(html.escape('%s: %s' % (say('Serves'), serves)))
-        word = verdict_word(say, verdict['state'])
+        word = verdict_word(say, state)
         sentences = [reason_text(say, reason, port) for reason in verdict['reasons']]
 
         rows.append(

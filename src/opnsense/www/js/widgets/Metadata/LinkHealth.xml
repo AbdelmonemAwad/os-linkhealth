@@ -60,6 +60,7 @@
             <state_warn>needs attention</state_warn>
             <state_fail>failing</state_fail>
             <state_unknown>broken frames are not counted on this port</state_unknown>
+            <state_first>first look at this port - measuring from here</state_first>
             <state_idle>not enough traffic to judge</state_idle>
             <state_down>link is down</state_down>
             <state_disabled>port is disabled</state_disabled>
